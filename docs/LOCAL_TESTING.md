@@ -29,9 +29,9 @@ npm start
 - Press `B`, then `Esc`; confirm the presentation becomes blank without deleting the item.
 - Rename the item, quit, and relaunch. Confirm the title and rotation persist.
 
-## External TV check
+## HDMI TV check
 
-1. Connect the TV with HDMI, USB-C, or AirPlay.
+1. Connect the TV by HDMI.
 2. In **System Settings → Displays**, use it as an extended display, not a mirror.
 3. Launch GM Gallery. Confirm a borderless black audience window fills the TV while the controller stays on the MacBook.
 4. Click the fixture thumbnail. Confirm only the artwork appears on the TV—no controls or filename.

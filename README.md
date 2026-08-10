@@ -63,7 +63,7 @@ During play, GM Gallery is an ordinary double-clickable app and does not require
 
 ## At the table
 
-1. Connect the TV by HDMI, USB-C, or AirPlay.
+1. Connect the TV by HDMI.
 2. In **System Settings → Displays**, choose **Use as Extended Display**, not mirroring.
 3. Open GM Gallery. Its black audience window moves to the first external display automatically.
 4. Choose **Import PDF** or **Add images**.

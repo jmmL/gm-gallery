@@ -25,7 +25,7 @@ Verification date: 10 August 2026 (UTC)
 
 ## Limits of this verification
 
-The build host is Linux without permission to access a graphical display or D-Bus. The packaged macOS application therefore could not be launched here, and actual HDMI/AirPlay monitor placement could not be exercised. Those behaviours are implemented and their pure geometry/state contracts are tested, but they still need the following short acceptance check on an Apple Silicon Mac:
+The build host is Linux without permission to access a graphical display or D-Bus. The packaged macOS application therefore could not be launched here, and actual HDMI monitor placement could not be exercised. Those behaviours are implemented and their pure geometry/state contracts are tested, but they still need the following short acceptance check on an Apple Silicon Mac:
 
 - Control-click/Open succeeds for the unsigned application, or quarantine is removed as documented.
 - Controller window opens and the audience window is black.

@@ -95,7 +95,7 @@ Automated tests cover title scoring and fallback naming, transform tracking, ima
 
 Integration tests use generated fixture PDFs containing repeated images, inline images, nearby captions, masks, small decorations, and malformed data. Electron smoke tests verify that controller commands update a separate audience window and that reconnecting a mocked external display repositions it.
 
-Manual macOS acceptance checks cover Apple Silicon packaging, PDF import, persistence after relaunch, external HDMI/AirPlay display selection, full-screen audience output, rotation, blanking, and operation with networking disabled.
+Manual macOS acceptance checks cover Apple Silicon packaging, PDF import, persistence after relaunch, external HDMI display selection, full-screen audience output, rotation, blanking, and operation with networking disabled.
 
 ## Prototype distribution
 

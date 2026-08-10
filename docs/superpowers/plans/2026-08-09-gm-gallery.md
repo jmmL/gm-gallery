@@ -326,7 +326,7 @@ Register the restricted `gm-image://` protocol before readiness. Open the catalo
 
 - [ ] **Step 4: Add build configuration and operating instructions**
 
-Configure product name `GM Gallery`, application id `uk.co.gmgallery.prototype`, hardened runtime off for the unsigned prototype, Apple Silicon targets, and files limited to runtime source/assets/package metadata. Document install, Gatekeeper first launch, HDMI/AirPlay extended-display setup, imports, shortcuts, limitations, data location, and local build commands.
+Configure product name `GM Gallery`, application id `uk.co.gmgallery.prototype`, hardened runtime off for the unsigned prototype, Apple Silicon targets, and files limited to runtime source/assets/package metadata. Document install, Gatekeeper first launch, HDMI extended-display setup, imports, shortcuts, limitations, data location, and local build commands.
 
 - [ ] **Step 5: Run tests and a development smoke launch**
 

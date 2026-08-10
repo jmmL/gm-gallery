@@ -132,7 +132,7 @@ git commit -m "fix: restrict npm package contents"
 
 - [ ] **Step 1: Confirm the documentation currently contains out-of-scope connection claims**
 
-Run: `rg -n -i "AirPlay|USB-C" README.md VERIFICATION.md docs`
+Run: `rg -n -i "AirPlay|USB-C" README.md VERIFICATION.md docs/LOCAL_TESTING.md docs/superpowers/specs/2026-08-09-gm-gallery-design.md docs/superpowers/plans/2026-08-09-gm-gallery.md`
 
 Expected: matches in the README, local testing guide, product design, implementation plan, and verification caveat.
 
@@ -142,7 +142,7 @@ Use `Connect the TV by HDMI` for table instructions, `HDMI TV check` for the man
 
 - [ ] **Step 3: Verify no out-of-scope connection claims remain**
 
-Run: `rg -n -i "AirPlay|USB-C" README.md VERIFICATION.md docs`
+Run: `rg -n -i "AirPlay|USB-C" README.md VERIFICATION.md docs/LOCAL_TESTING.md docs/superpowers/specs/2026-08-09-gm-gallery-design.md docs/superpowers/plans/2026-08-09-gm-gallery.md`
 
 Expected: no matches.
 
