@@ -1,0 +1,64 @@
+{
+  "name": "gm-gallery",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline image library and second-screen presenter for tabletop GMs",
+  "author": "GM Gallery prototype",
+  "main": "src/main.js",
+  "type": "commonjs",
+  "scripts": {
+    "build": "node scripts/build.js && node scripts/make-icon.js",
+    "test": "node --test",
+    "fixture": "node scripts/create-test-pdf.js",
+    "verify": "npm test && npm run build",
+    "test:local": "npm run verify && npm run fixture",
+    "prestart": "npm run build",
+    "start": "electron .",
+    "smoke": "npm run build && electron . --smoke-test",
+    "pack": "npm run build && electron-builder --dir",
+    "dist:mac": "npm run build && electron-builder --mac --arm64"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.2.108",
+    "sharp": "0.35.3"
+  },
+  "devDependencies": {
+    "electron": "43.3.0",
+    "electron-builder": "26.15.3",
+    "esbuild": "0.28.2",
+    "jsdom": "29.1.1"
+  },
+  "build": {
+    "appId": "uk.co.gmgallery.prototype",
+    "productName": "GM Gallery",
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/sharp/**/*",
+      "node_modules/@img/**/*"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      ".build/**/*",
+      "assets/**/*",
+      "package.json",
+      "!src/**/*.map"
+    ],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "icon": "assets/icon.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "target": [
+        { "target": "dmg", "arch": ["arm64"] },
+        { "target": "zip", "arch": ["arm64"] }
+      ]
+    },
+    "artifactName": "GM-Gallery-${version}-${arch}.${ext}"
+  }
+}

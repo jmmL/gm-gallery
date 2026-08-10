@@ -1,0 +1,97 @@
+const { readFile } = require('node:fs/promises');
+const path = require('node:path');
+const {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  protocol,
+  screen,
+} = require('electron');
+const { buildAssetUrl, controllerWindowOptions, resolveAssetRequest } = require('./app-config');
+const { wireControllerClose } = require('./app-lifecycle');
+const { registerIpc } = require('./ipc');
+const { Catalog } = require('./services/catalog');
+const { ImageService } = require('./services/images');
+const { ImportQueue } = require('./services/import-queue');
+const { PdfImporter } = require('./services/pdf-import');
+const { AudienceWindow } = require('./windows/audience');
+
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'gm-image',
+  privileges: { standard: true, secure: true, supportFetchAPI: true },
+}]);
+
+let controllerWindow = null;
+let audience = null;
+
+async function registerAssetProtocol(catalog) {
+  protocol.handle('gm-image', async (request) => {
+    try {
+      const filePath = resolveAssetRequest(request.url, catalog);
+      const bytes = await readFile(filePath);
+      return new Response(bytes, { headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=3600' } });
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+  });
+}
+
+async function boot() {
+  const root = path.join(app.getPath('userData'), 'library');
+  const catalog = await Catalog.open(root);
+  await registerAssetProtocol(catalog);
+
+  if (process.argv.includes('--smoke-test')) {
+    app.exit(0);
+    return;
+  }
+
+  const controllerPreload = path.join(__dirname, '../.build/preload/controller.js');
+  const audiencePreload = path.join(__dirname, '../.build/preload/audience.js');
+  controllerWindow = new BrowserWindow(controllerWindowOptions(controllerPreload));
+  controllerWindow.loadFile(path.join(__dirname, 'renderer/controller.html'));
+  controllerWindow.once('ready-to-show', () => controllerWindow.show());
+
+  audience = new AudienceWindow({
+    BrowserWindow,
+    screen,
+    htmlPath: path.join(__dirname, 'renderer/audience.html'),
+    preloadPath: audiencePreload,
+  });
+  audience.create();
+  wireControllerClose(controllerWindow, {
+    closeAudience: () => {
+      if (audience?.window && !audience.window.isDestroyed()) audience.window.close();
+      audience = null;
+      controllerWindow = null;
+    },
+    quit: () => app.quit(),
+  });
+
+  const imageService = new ImageService(catalog);
+  const pdfImporter = new PdfImporter({ imageService });
+  registerIpc({
+    ipcMain,
+    dialog,
+    controllerWindow,
+    audience,
+    catalog,
+    imageService,
+    pdfImporter,
+    importQueue: new ImportQueue(),
+    assetUrl: buildAssetUrl,
+  });
+
+  const reposition = () => audience?.reposition();
+  screen.on('display-added', reposition);
+  screen.on('display-removed', reposition);
+  screen.on('display-metrics-changed', reposition);
+}
+
+app.whenReady().then(boot).catch((error) => {
+  console.error(error);
+  app.exit(1);
+});
+
+app.on('window-all-closed', () => app.quit());

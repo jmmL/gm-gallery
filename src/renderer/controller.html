@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: gm-image:; style-src 'self'; script-src 'self'">
+  <title>GM Gallery</title>
+  <link rel="stylesheet" href="controller.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand" aria-label="GM Gallery">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span><strong>GM Gallery</strong><small>Player-screen presenter</small></span>
+      </div>
+      <div class="import-actions">
+        <button class="button secondary" id="add-images" type="button">Add images</button>
+        <button class="button primary" id="import-pdf" type="button">Import PDF</button>
+      </div>
+    </header>
+
+    <section class="commandbar" aria-label="Gallery controls">
+      <label class="search-box" for="search">
+        <span aria-hidden="true">⌕</span>
+        <input id="search" type="search" autocomplete="off" placeholder="Search title, book, or page…">
+        <kbd>⌘ F</kbd>
+      </label>
+      <button class="button ghost" id="reopen-audience" type="button" title="Move the audience window to the connected TV">TV window</button>
+      <button class="button blank-button" id="blank" type="button" title="Blank the player screen (B)"><span></span>Blank TV <kbd>B</kbd></button>
+    </section>
+
+    <main class="workspace">
+      <section class="library" aria-labelledby="library-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Library</p>
+            <h1 id="library-heading">All artwork</h1>
+          </div>
+          <span class="count" id="count">0 images</span>
+        </div>
+        <div class="gallery" id="gallery" aria-live="polite"></div>
+        <div class="empty-state" id="empty-state">
+          <span class="empty-icon" aria-hidden="true">◇</span>
+          <h2>No artwork yet</h2>
+          <p>Import a PDF or add image files to build your table-ready gallery.</p>
+        </div>
+      </section>
+
+      <aside class="inspector" id="inspector" aria-labelledby="selected-title">
+        <div class="inspector-empty" id="inspector-empty">
+          <span aria-hidden="true">▱</span>
+          <p>Select an image to show it on the TV.</p>
+        </div>
+        <div class="inspector-content" id="inspector-content" hidden>
+          <p class="eyebrow">Now showing</p>
+          <h2 id="selected-title"></h2>
+          <button class="preview" id="selected-preview" type="button" title="Rotate clockwise">
+            <img id="selected-image" alt="">
+            <span class="preview-action">↻ Rotate</span>
+          </button>
+          <form id="rename-form" class="rename-form">
+            <label for="rename">Searchable name</label>
+            <div class="field-row">
+              <input id="rename" maxlength="200" autocomplete="off">
+              <button class="button secondary" type="submit">Save</button>
+            </div>
+          </form>
+          <dl class="metadata" id="metadata"></dl>
+          <div class="inspector-actions">
+            <button class="button primary grow" id="rotate" type="button">↻ Rotate clockwise <kbd>R</kbd></button>
+            <button class="button danger" id="delete" type="button" title="Remove managed copy">Delete</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="statusbar">
+      <div class="progress-track" aria-hidden="true"><span id="progress-bar"></span></div>
+      <p id="status" role="status">Ready. Connect a TV as an extended display.</p>
+    </footer>
+  </div>
+  <script src="../../.build/renderer/controller.js"></script>
+</body>
+</html>
