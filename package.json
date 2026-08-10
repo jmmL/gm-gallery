@@ -2,6 +2,12 @@
   "name": "gm-gallery",
   "version": "0.1.0",
   "private": true,
+  "files": [
+    "src/**/*",
+    ".build/**/*",
+    "assets/**/*",
+    "README.md"
+  ],
   "description": "Offline image library and second-screen presenter for tabletop GMs",
   "author": "GM Gallery prototype",
   "main": "src/main.js",

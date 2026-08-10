@@ -43,6 +43,7 @@ test('package configuration produces unsigned Apple Silicon DMG and ZIP artifact
   assert.equal(pkg.build.productName, 'GM Gallery');
   assert.equal(pkg.build.mac.identity, null);
   assert.equal(pkg.build.mac.icon, 'assets/icon.icns');
+  assert.deepEqual(pkg.files, ['src/**/*', '.build/**/*', 'assets/**/*', 'README.md']);
   assert.deepEqual(pkg.build.mac.target, [
     { target: 'dmg', arch: ['arm64'] },
     { target: 'zip', arch: ['arm64'] },
