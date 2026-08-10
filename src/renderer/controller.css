@@ -134,6 +134,7 @@ h1 { margin-bottom: 0; font: 26px/1.1 Georgia, serif; }
 
 .inspector { overflow-y: auto; border-left: 1px solid var(--line); background: #12191b; }
 .inspector-empty { display: grid; place-items: center; min-height: 100%; padding: 30px; color: #6f7d7f; text-align: center; }
+.inspector-empty[hidden] { display: none; }
 .inspector-empty span { font-size: 42px; }
 .inspector-empty p { max-width: 190px; font-size: 13px; line-height: 1.55; }
 .inspector-content { padding: 24px; }

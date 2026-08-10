@@ -11,9 +11,33 @@ async function controllerDom() {
   return new JSDOM(html, { url: 'file:///controller.html' });
 }
 
+async function styledControllerDom() {
+  const [html, css] = await Promise.all([
+    readFile('src/renderer/controller.html', 'utf8'),
+    readFile('src/renderer/controller.css', 'utf8'),
+  ]);
+  const dom = new JSDOM(html, { url: 'file:///controller.html' });
+  const style = dom.window.document.createElement('style');
+  style.textContent = css;
+  dom.window.document.head.append(style);
+  return dom;
+}
+
 async function audienceDom() {
   const html = await readFile('src/renderer/audience.html', 'utf8');
   return new JSDOM(html, { url: 'file:///audience.html' });
+}
+
+function authorDisplayFor(element) {
+  let display = null;
+  for (const sheet of element.ownerDocument.styleSheets) {
+    for (const rule of sheet.cssRules) {
+      if (rule.selectorText && element.matches(rule.selectorText) && rule.style.display) {
+        display = rule.style.display;
+      }
+    }
+  }
+  return display;
 }
 
 const ITEMS = [
@@ -94,6 +118,29 @@ test('controller searches, presents, rotates, blanks, and renames selected artwo
     ['rename', ITEMS[0].id, 'Sorcerer of the Café'],
   ]);
   assert.equal(dom.window.document.querySelector('#selected-title').textContent, 'Café Sorcerer');
+});
+
+test('selected artwork replaces the empty inspector in the real stylesheet', async () => {
+  const dom = await styledControllerDom();
+  const calls = [];
+  const app = createControllerApp({
+    document: dom.window.document,
+    api: fakeControllerApi(calls),
+    confirm: () => true,
+  });
+  await app.start();
+
+  const empty = dom.window.document.querySelector('#inspector-empty');
+  const content = dom.window.document.querySelector('#inspector-content');
+  assert.equal(authorDisplayFor(empty), 'grid');
+
+  dom.window.document.querySelector('.image-card').click();
+  await Promise.resolve();
+
+  assert.equal(empty.hidden, true);
+  assert.equal(content.hidden, false);
+  assert.equal(authorDisplayFor(empty), 'none');
+  assert.notEqual(authorDisplayFor(content), 'none');
 });
 
 test('controller reports import counts and uses R only when an item is selected', async () => {
