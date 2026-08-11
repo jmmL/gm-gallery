@@ -50,6 +50,12 @@ Keep domain logic independent of Electron where practical. Keep renderer access 
 5. If the change affects launch, PDF import, display selection, presentation, rotation, blanking, or persistence, run the matching steps in `docs/LOCAL_TESTING.md` on macOS.
 6. Summarize automated evidence separately from manual Mac evidence. Never imply that an external TV was tested when it was not.
 
+## Decision-making autonomy
+
+- Make reasonable product and implementation decisions when the user's intent is clear from their request, the existing interface, or established project patterns.
+- Do not ask for confirmation about obvious, low-risk, reversible details. State the assumption when useful and continue.
+- Ask only when a choice is consequential, difficult to reverse, materially expands scope, or cannot be inferred safely from the available context.
+
 ## Definition of done
 
 - `npm run verify` exits successfully.
