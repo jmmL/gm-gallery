@@ -7,6 +7,7 @@ const { createControllerApp } = require('../src/renderer/controller');
 
 const ACTIVE_ID = '123e4567-e89b-42d3-a456-426614174000';
 const HELD_ID = '123e4567-e89b-42d3-a456-426614174001';
+const SECOND_ACTIVE_ID = '123e4567-e89b-42d3-a456-426614174002';
 const FOLDER_ID = '123e4567-e89b-42d3-a456-426614174010';
 
 async function dom() {
@@ -43,11 +44,24 @@ function payload() {
   };
 }
 
-function api(calls) {
+function payloadWithSecondActive() {
+  const value = payload();
+  value.items.splice(1, 0, {
+    id: SECOND_ACTIVE_ID, title: 'Sun Map', source: 'Book.pdf', page: 4, imageNumber: 2,
+    width: 240, height: 180, rotation: 0, imageUrl: 'gm-image://images/sun.png',
+    thumbUrl: 'gm-image://thumbs/sun.png', folderId: FOLDER_ID, folderPath: 'Campaign',
+    starred: false, tags: ['day'], tagSuggestions: [], titleCandidates: [],
+    reviewState: 'reviewed', state: 'active',
+  });
+  value.counts = { images: 3, active: 2, held: 1, folders: 1 };
+  return value;
+}
+
+function api(calls, catalogPayload = payload()) {
   const listeners = {};
   return {
     listeners,
-    getCatalog: async () => payload(),
+    getCatalog: async () => catalogPayload,
     onCatalog: (callback) => { listeners.catalog = callback; return () => {}; },
     onImportProgress: () => () => {}, onNotice: () => () => {},
     present: async (id) => calls.push(['present', id]), rotate: async () => {}, blank: async () => {},
@@ -58,6 +72,7 @@ function api(calls) {
     setTags: async (...args) => calls.push(['setTags', ...args]),
     markReviewed: async (...args) => calls.push(['markReviewed', ...args]),
     removeItem: async (...args) => calls.push(['removeItem', ...args]),
+    removeItems: async (...args) => calls.push(['removeItems', ...args]),
     keepHeld: async (...args) => calls.push(['keepHeld', ...args]),
     discardHeld: async (...args) => calls.push(['discardHeld', ...args]),
     clearLibrary: async (...args) => calls.push(['clearLibrary', ...args]),
@@ -66,6 +81,50 @@ function api(calls) {
     resetImportLearning: async () => calls.push(['resetImportLearning']),
   };
 }
+
+test('multi-selection shows its order and can select all or clear', async () => {
+  const window = await dom();
+  const calls = [];
+  const document = window.window.document;
+  await createControllerApp({ document, api: api(calls, payloadWithSecondActive()), confirm: () => true, prompt: () => null }).start();
+
+  const checkboxes = [...document.querySelectorAll('.card-select')];
+  checkboxes[1].checked = true;
+  checkboxes[1].dispatchEvent(new window.window.Event('change', { bubbles: true }));
+  checkboxes[0].checked = true;
+  checkboxes[0].dispatchEvent(new window.window.Event('change', { bubbles: true }));
+
+  assert.deepEqual([...document.querySelectorAll('.selection-order')].map((node) => node.textContent), ['2', '1']);
+  document.querySelector('#batch-clear').click();
+  assert.equal(document.querySelector('#batch-actions').hidden, true);
+
+  document.querySelector('#batch-select-all').click();
+  assert.equal(document.querySelector('#batch-count').textContent, '2 selected');
+});
+
+test('batch removal confirms once and sends the ordered selection in one command', async () => {
+  const window = await dom();
+  const calls = [];
+  const confirmations = [];
+  const document = window.window.document;
+  await createControllerApp({
+    document,
+    api: api(calls, payloadWithSecondActive()),
+    confirm: (message) => { confirmations.push(message); return true; },
+    prompt: () => null,
+  }).start();
+
+  const checkboxes = [...document.querySelectorAll('.card-select')];
+  for (const checkbox of checkboxes) {
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new window.window.Event('change', { bubbles: true }));
+  }
+  document.querySelector('#batch-remove').click();
+  await new Promise(setImmediate);
+
+  assert.deepEqual(confirmations, ['Remove 2 selected images?']);
+  assert.deepEqual(calls.at(-1), ['removeItems', [ACTIVE_ID, SECOND_ACTIVE_ID]]);
+});
 
 test('controller renders smart views, nested folders, and one-click stars', async () => {
   const window = await dom();

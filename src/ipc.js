@@ -171,6 +171,13 @@ function registerIpc({
     return changed();
   });
 
+  ipcMain.handle('catalog:remove-many', async (_event, ids) => {
+    requireIdle();
+    await catalog.removeMany(validateIds(ids));
+    audience.blank();
+    return changed();
+  });
+
   ipcMain.handle('catalog:clear', async (_event, confirmation) => {
     requireIdle();
     if (confirmation !== 'CLEAR') throw new TypeError('Type CLEAR to confirm.');

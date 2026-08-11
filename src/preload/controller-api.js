@@ -15,6 +15,7 @@ function createControllerApi(invoke, on, removeListener = () => {}) {
     blank: () => invoke('presentation:blank'),
     rename: (id, title) => invoke('catalog:rename', id, title),
     removeItem: (id, intent) => invoke('catalog:remove', id, intent),
+    removeItems: (ids) => invoke('catalog:remove-many', ids),
     deleteItem: (id) => invoke('catalog:remove', id, { mode: 'remove-only' }),
     createFolder: (name, parentId = null) => invoke('folder:create', name, parentId),
     renameFolder: (id, name) => invoke('folder:rename', id, name),

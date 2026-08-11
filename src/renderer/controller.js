@@ -33,7 +33,7 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
   function getRefs() {
     for (const id of [
       'add-images', 'batch-actions', 'batch-add-tags', 'batch-count', 'batch-folder', 'batch-move',
-      'batch-remove', 'batch-reviewed', 'batch-star', 'batch-tags', 'batch-unstar', 'blank',
+      'batch-clear', 'batch-remove', 'batch-reviewed', 'batch-select-all', 'batch-star', 'batch-tags', 'batch-unstar', 'blank',
       'cancel-clear', 'cancel-remove', 'clear-confirmation', 'clear-counts', 'clear-library',
       'clear-sheet', 'close-settings', 'confirm-clear', 'count', 'delete', 'delete-folder',
       'discard-held', 'empty-state', 'folder-parent', 'folder-tools', 'folder-tree', 'gallery',
@@ -212,7 +212,7 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
       const shell = element(document, 'article', `card-shell${item.id === state.selectedId ? ' selected' : ''}`);
       const select = element(document, 'input', 'card-select');
       select.type = 'checkbox'; select.checked = state.marked.has(item.id); select.setAttribute('aria-label', `Select ${item.title}`);
-      select.addEventListener('change', () => { select.checked ? state.marked.add(item.id) : state.marked.delete(item.id); renderBatch(); });
+      select.addEventListener('change', () => { select.checked ? state.marked.add(item.id) : state.marked.delete(item.id); renderGallery(); });
       const star = element(document, 'button', 'card-star', item.starred ? '★' : '☆');
       star.type = 'button'; star.setAttribute('aria-label', item.starred ? `Unstar ${item.title}` : `Star ${item.title}`);
       star.addEventListener('click', () => action(() => api.setStarred([item.id], !item.starred), 'Could not change star'));
@@ -226,7 +226,9 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
       if (!active(item)) copy.append(element(document, 'span', 'card-badge held', 'Held'));
       card.append(imageShell, copy);
       card.addEventListener('click', () => { state.selectedId = item.id; renderAll(); if (active(item)) action(() => api.present(item.id), 'Could not present image'); });
-      shell.append(select, star, card); refs.gallery.append(shell);
+      shell.append(select);
+      if (state.marked.has(item.id)) shell.append(element(document, 'span', 'selection-order', String([...state.marked].indexOf(item.id) + 1)));
+      shell.append(star, card); refs.gallery.append(shell);
     }
     refs.count.textContent = `${visible.length} ${visible.length === 1 ? 'image' : 'images'}`;
     refs['empty-state'].hidden = visible.length > 0;
@@ -371,11 +373,18 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
     refs['delete-folder'].addEventListener('click', () => { const folder = state.folders.find(({ id }) => id === state.folderId); if (folder && confirm(`Delete “${folder.name}” and its subfolders? Images will move to Unfiled.`)) action(() => api.deleteFolder(folder.id), 'Could not delete folder'); });
 
     refs['batch-move'].addEventListener('click', () => action(() => api.moveItems([...state.marked], refs['batch-folder'].value || null), 'Could not move images'));
+    refs['batch-select-all'].addEventListener('click', () => { for (const item of viewItems()) state.marked.add(item.id); renderGallery(); });
+    refs['batch-clear'].addEventListener('click', () => { state.marked.clear(); renderGallery(); });
     refs['batch-star'].addEventListener('click', () => action(() => api.setStarred([...state.marked], true), 'Could not star images'));
     refs['batch-unstar'].addEventListener('click', () => action(() => api.setStarred([...state.marked], false), 'Could not unstar images'));
     refs['batch-reviewed'].addEventListener('click', () => action(() => api.markReviewed([...state.marked]), 'Could not mark images reviewed'));
     refs['batch-add-tags'].addEventListener('click', async () => { const tags = refs['batch-tags'].value.split(',').map((tag) => tag.trim()).filter(Boolean); for (const id of state.marked) { const item = state.items.find((value) => value.id === id); await action(() => api.setTags(id, [...(item.tags || []), ...tags]), 'Could not add tags'); } });
-    refs['batch-remove'].addEventListener('click', async () => { if (!confirm(`Remove ${state.marked.size} selected images without learning?`)) return; for (const id of [...state.marked]) await action(() => api.removeItem(id, { mode: 'remove-only' }), 'Could not remove image'); });
+    refs['batch-remove'].addEventListener('click', async () => {
+      const ids = [...state.marked];
+      if (!confirm(`Remove ${ids.length} selected images?`)) return;
+      const result = await action(() => api.removeItems(ids), 'Could not remove images');
+      if (result !== null) { state.marked.clear(); renderGallery(); }
+    });
 
     refs['library-settings'].addEventListener('click', () => { refs['settings-sheet'].hidden = false; });
     refs['close-settings'].addEventListener('click', () => { refs['settings-sheet'].hidden = true; });

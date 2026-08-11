@@ -24,7 +24,7 @@ test('controller API exposes only allow-listed table commands', async () => {
     'addImages', 'blank', 'clearLibrary', 'createFolder', 'deleteFolder', 'deleteItem',
     'deleteRule', 'discardHeld', 'getCatalog', 'importPdf', 'keepHeld', 'markReviewed',
     'moveFolder', 'moveItems', 'onCatalog', 'onImportProgress', 'onNotice', 'present',
-    'removeItem', 'rename', 'renameFolder', 'reopenAudience', 'resetImportLearning',
+    'removeItem', 'removeItems', 'rename', 'renameFolder', 'reopenAudience', 'resetImportLearning',
     'rotate', 'setStarred', 'setTags', 'updateRule',
   ].sort());
   await api.present('item-id');

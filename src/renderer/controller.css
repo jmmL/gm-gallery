@@ -221,10 +221,18 @@ h1 { margin-bottom: 0; font: 26px/1.1 Georgia, serif; }
 .batch-actions input { min-width: 145px; }
 .danger-text { color: #e9a093 !important; }
 
+.selection-tools { display: flex; align-items: center; gap: 8px; }
+.selection-tools button {
+  min-height: 30px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--paper); background: #151e20; cursor: pointer;
+}
+
 .card-shell { position: relative; min-width: 0; }
 .card-shell .image-card { height: 100%; }
-.card-select, .card-star { position: absolute; z-index: 2; top: 7px; }
+.card-select, .card-star, .selection-order { position: absolute; z-index: 2; top: 7px; }
 .card-select { left: 7px; width: 16px; height: 16px; accent-color: var(--amber); }
+.selection-order {
+  left: 29px; display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; color: #17130a; background: var(--amber-strong); font-size: 10px; font-weight: 800;
+}
 .card-star {
   right: 7px; width: 28px; height: 28px; padding: 0; border: 1px solid rgba(255,255,255,.18); border-radius: 50%; color: var(--amber-strong); background: rgba(5,8,9,.82); cursor: pointer;
 }

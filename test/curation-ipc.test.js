@@ -23,10 +23,12 @@ function item(overrides = {}) {
 test('controller preload exposes the complete curation command surface', async () => {
   const calls = [];
   const api = createControllerApi(async (channel, ...args) => { calls.push([channel, ...args]); }, () => {});
+  const secondId = '123e4567-e89b-42d3-a456-426614174001';
 
   await api.createFolder('Campaign', null);
   await api.setStarred([ITEM_ID], true);
   await api.removeItem(ITEM_ID, { mode: 'remove-only' });
+  await api.removeItems([ITEM_ID, secondId]);
   await api.clearLibrary('CLEAR');
   await api.resetImportLearning();
 
@@ -34,9 +36,41 @@ test('controller preload exposes the complete curation command surface', async (
     ['folder:create', 'Campaign', null],
     ['catalog:set-starred', [ITEM_ID], true],
     ['catalog:remove', ITEM_ID, { mode: 'remove-only' }],
+    ['catalog:remove-many', [ITEM_ID, secondId]],
     ['catalog:clear', 'CLEAR'],
     ['rules:reset'],
   ]);
+});
+
+test('batch-removal IPC validates all IDs, removes them, blanks once, and refreshes once', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'gm-gallery-batch-remove-ipc-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const catalog = await Catalog.open(root);
+  const secondId = '123e4567-e89b-42d3-a456-426614174001';
+  await catalog.add(item());
+  await catalog.add(item({ id: secondId, hash: 'b'.repeat(64), imageFile: `${secondId}.png`, thumbFile: `${secondId}.png` }));
+  const handlers = new Map();
+  const sent = [];
+  let blanks = 0;
+  registerIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    dialog: {},
+    controllerWindow: { webContents: { send: (channel, payload) => sent.push([channel, payload]) } },
+    audience: { present() {}, blank: () => { blanks += 1; }, reopen() {} },
+    catalog,
+    ruleStore: await ImportRuleStore.open(root),
+    imageService: {},
+    pdfImporter: {},
+    importQueue: { isBusy: () => false },
+    assetUrl: (kind, filename) => `gm-image://${kind}/${filename}`,
+  });
+
+  const result = await handlers.get('catalog:remove-many')({}, [ITEM_ID, secondId]);
+
+  assert.deepEqual(result.items, []);
+  assert.equal(blanks, 1);
+  assert.equal(sent.filter(([channel]) => channel === 'catalog:changed').length, 1);
+  await assert.rejects(handlers.get('catalog:remove-many')({}, [ITEM_ID, '../../bad']), /identifier/i);
 });
 
 test('curation IPC validates and persists folders, metadata, learning, and clearing', async (t) => {

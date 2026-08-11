@@ -555,6 +555,14 @@ class Catalog {
     return true;
   }
 
+  async removeMany(ids) {
+    const uniqueIds = [...new Set(ids)];
+    uniqueIds.forEach((id) => this.find(id));
+    let removed = 0;
+    for (const id of uniqueIds) if (await this.remove(id)) removed += 1;
+    return { removed };
+  }
+
   async clearContent() {
     const previousDocument = clone(this.document());
     const counts = {
