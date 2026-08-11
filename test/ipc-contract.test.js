@@ -21,8 +21,11 @@ test('controller API exposes only allow-listed table commands', async () => {
   );
 
   assert.deepEqual(Object.keys(api).sort(), [
-    'addImages', 'blank', 'deleteItem', 'getCatalog', 'importPdf', 'onCatalog',
-    'onImportProgress', 'onNotice', 'present', 'rename', 'reopenAudience', 'rotate',
+    'addImages', 'blank', 'clearLibrary', 'createFolder', 'deleteFolder', 'deleteItem',
+    'deleteRule', 'discardHeld', 'getCatalog', 'importPdf', 'keepHeld', 'markReviewed',
+    'moveFolder', 'moveItems', 'onCatalog', 'onImportProgress', 'onNotice', 'present',
+    'removeItem', 'rename', 'renameFolder', 'reopenAudience', 'resetImportLearning',
+    'rotate', 'setStarred', 'setTags', 'updateRule',
   ].sort());
   await api.present('item-id');
   await api.rename('item-id', 'New title');

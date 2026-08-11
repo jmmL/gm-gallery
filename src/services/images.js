@@ -2,9 +2,14 @@ const { createHash, randomUUID } = require('node:crypto');
 const { readFile, rename, unlink, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const sharp = require('sharp');
+const { cleanLooseTitle } = require('../domain/metadata');
 
 function isDecorative(width, height) {
   return width < 128 || height < 128 || width * height < 40_000;
+}
+
+function isTooTiny(width, height) {
+  return width < 16 || height < 16 || width * height < 256;
 }
 
 function unpackOneBit(data, width, height) {
@@ -35,15 +40,11 @@ function decodedRawImage(image) {
 }
 
 async function unlinkIfPresent(filePath) {
-  try {
-    await unlink(filePath);
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
+  try { await unlink(filePath); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
 function emptySummary() {
-  return { extracted: 0, duplicates: 0, decorative: 0, unsupported: 0 };
+  return { added: 0, needsReview: 0, held: 0, duplicates: 0, unsupported: 0 };
 }
 
 function countStatus(summary, status) {
@@ -53,48 +54,107 @@ function countStatus(summary, status) {
   return true;
 }
 
+async function perceptualHash(image, processor = sharp) {
+  const pixels = await processor(image)
+    .resize({ width: 9, height: 8, fit: 'fill' })
+    .greyscale()
+    .raw()
+    .toBuffer();
+  let value = 0n;
+  for (let y = 0; y < 8; y += 1) {
+    for (let x = 0; x < 8; x += 1) {
+      value <<= 1n;
+      if (pixels[y * 9 + x] > pixels[y * 9 + x + 1]) value |= 1n;
+    }
+  }
+  return value.toString(16).padStart(16, '0');
+}
+
+function pdfPlacement(meta) {
+  if (!meta.bounds || !meta.pageDimensions) return null;
+  return {
+    x: meta.bounds.x,
+    y: meta.bounds.y,
+    width: meta.bounds.width,
+    height: meta.bounds.height,
+    pageWidth: meta.pageDimensions.width,
+    pageHeight: meta.pageDimensions.height,
+  };
+}
+
+function looseBatchName(paths) {
+  const directories = [...new Set(paths.map((filePath) => path.dirname(filePath)))];
+  if (directories.length === 1) return { name: path.basename(directories[0]) || 'Loose images', sourceKey: `loose:${directories[0]}` };
+  const stamp = new Date().toISOString().slice(0, 10);
+  return { name: `Loose images — ${stamp}`, sourceKey: `loose-batch:${Date.now()}` };
+}
+
 class ImageService {
-  constructor(catalog, processor = sharp) {
+  constructor(catalog, processor = sharp, ruleStore = null) {
     this.catalog = catalog;
     this.processor = processor;
+    this.ruleStore = ruleStore;
+  }
+
+  async ensurePerceptualHash(id) {
+    const item = this.catalog.find(id);
+    if (item.perceptualHash) return { ...item };
+    const managedImage = await readFile(this.catalog.assetPath('images', item.imageFile));
+    const hash = await perceptualHash(managedImage, this.processor);
+    return this.catalog.setPerceptualHash(id, hash);
   }
 
   async importPdfImage(image, meta) {
     const width = Number(image?.width);
     const height = Number(image?.height);
-    if (!Number.isInteger(width) || !Number.isInteger(height)) return { status: 'unsupported' };
-    if (isDecorative(width, height)) return { status: 'decorative' };
+    if (!Number.isInteger(width) || !Number.isInteger(height) || isTooTiny(width, height)) return { status: 'unsupported' };
     const raw = decodedRawImage(image);
     if (!raw) return { status: 'unsupported' };
     const normalized = await this.processor(raw.data, {
       raw: { width: raw.width, height: raw.height, channels: raw.channels },
     }).png().toBuffer();
-    return this.storeNormalized(normalized, meta);
+    return this.storeNormalized(normalized, { ...meta, kind: 'pdf' });
   }
 
-  async importLoose(paths, onProgress = () => {}) {
+  async importLoose(paths, onProgress = () => {}, options = {}) {
     const summary = emptySummary();
+    if (!paths.length) return summary;
+    const destination = looseBatchName(paths);
+    const folder = await this.catalog.ensureSourceFolder(
+      destination.name,
+      options.parentFolderId ?? null,
+      destination.sourceKey,
+    );
+    const batch = await this.catalog.createBatch({ kind: 'loose', source: destination.name, folderId: folder.id });
     for (let index = 0; index < paths.length; index += 1) {
       const filePath = paths[index];
       try {
         const pipeline = this.processor(await readFile(filePath), { animated: false }).rotate();
         const metadata = await pipeline.metadata();
-        if (isDecorative(metadata.width || 0, metadata.height || 0)) {
-          summary.decorative += 1;
+        if (isTooTiny(metadata.width || 0, metadata.height || 0)) {
+          summary.unsupported += 1;
         } else {
           const normalized = await pipeline.png().toBuffer();
           const result = await this.storeNormalized(normalized, {
+            kind: 'loose',
             source: path.basename(filePath),
             page: 0,
             imageNumber: 0,
-            title: path.basename(filePath, path.extname(filePath)),
+            title: cleanLooseTitle(filePath),
+            titleOrigin: 'filename',
+            titleConfidence: 1,
+            titleCandidates: [],
+            tagSuggestions: [],
+            reviewState: 'reviewed',
+            folderId: folder.id,
+            importBatchId: batch.id,
           });
           if (!countStatus(summary, result.status)) summary.unsupported += 1;
         }
       } catch {
         summary.unsupported += 1;
       }
-      onProgress({ index: index + 1, total: paths.length, summary: { ...summary } });
+      onProgress({ phase: 'extracting', index: index + 1, total: paths.length, summary: { ...summary } });
     }
     return summary;
   }
@@ -103,6 +163,18 @@ class ImageService {
     const hash = createHash('sha256').update(normalized).digest('hex');
     if (this.catalog.hasHash(hash)) return { status: 'duplicate' };
     const imageMetadata = await this.processor(normalized).metadata();
+    const visualHash = await perceptualHash(normalized, this.processor);
+    const placement = pdfPlacement(meta);
+    const candidate = {
+      kind: meta.kind || 'loose',
+      source: String(meta.source || 'Imported image'),
+      width: imageMetadata.width,
+      height: imageMetadata.height,
+      hash,
+      perceptualHash: visualHash,
+      pdfPlacement: placement,
+    };
+    const matchedRule = this.ruleStore ? await this.ruleStore.match(candidate) : null;
     const id = randomUUID();
     const filename = `${id}.png`;
     const imagePath = this.catalog.assetPath('images', filename);
@@ -119,10 +191,12 @@ class ImageService {
     await rename(imageTemp, imagePath);
     await rename(thumbTemp, thumbPath);
 
+    const held = Boolean(matchedRule);
     const item = {
       id,
       title: String(meta.title || '').trim() || 'Untitled image',
       source: String(meta.source || 'Imported image'),
+      sourceKind: meta.kind || 'loose',
       page: Number.isInteger(meta.page) ? meta.page : 0,
       imageNumber: Number.isInteger(meta.imageNumber) ? meta.imageNumber : 0,
       imageFile: filename,
@@ -133,6 +207,20 @@ class ImageService {
       mime: 'image/png',
       rotation: 0,
       createdAt: new Date().toISOString(),
+      folderId: held ? null : (meta.folderId ?? null),
+      starred: false,
+      tags: meta.tags || [],
+      tagSuggestions: meta.tagSuggestions || [],
+      titleOrigin: meta.titleOrigin || 'filename',
+      titleConfidence: meta.titleConfidence ?? null,
+      titleCandidates: meta.titleCandidates || [],
+      reviewState: meta.reviewState || 'reviewed',
+      state: held ? 'held' : 'active',
+      heldByRuleId: matchedRule?.id || null,
+      intendedFolderId: held ? (meta.folderId ?? null) : null,
+      importBatchId: meta.importBatchId ?? null,
+      perceptualHash: visualHash,
+      pdfPlacement: placement,
     };
 
     try {
@@ -141,7 +229,8 @@ class ImageService {
         await Promise.all([unlinkIfPresent(imagePath), unlinkIfPresent(thumbPath)]);
         return { status: 'duplicate' };
       }
-      return { status: 'extracted', item };
+      const status = held ? 'held' : item.reviewState === 'needs-metadata' ? 'needsReview' : 'added';
+      return { status, item, rule: matchedRule };
     } catch (error) {
       await Promise.all([unlinkIfPresent(imagePath), unlinkIfPresent(thumbPath)]);
       throw error;
@@ -149,4 +238,13 @@ class ImageService {
   }
 }
 
-module.exports = { ImageService, countStatus, decodedRawImage, emptySummary, isDecorative, unpackOneBit };
+module.exports = {
+  ImageService,
+  countStatus,
+  decodedRawImage,
+  emptySummary,
+  isDecorative,
+  isTooTiny,
+  perceptualHash,
+  unpackOneBit,
+};

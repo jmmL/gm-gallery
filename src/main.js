@@ -14,6 +14,7 @@ const { registerIpc } = require('./ipc');
 const { Catalog } = require('./services/catalog');
 const { ImageService } = require('./services/images');
 const { ImportQueue } = require('./services/import-queue');
+const { ImportRuleStore } = require('./services/import-rules');
 const { PdfImporter } = require('./services/pdf-import');
 const { AudienceWindow } = require('./windows/audience');
 
@@ -40,6 +41,7 @@ async function registerAssetProtocol(catalog) {
 async function boot() {
   const root = path.join(app.getPath('userData'), 'library');
   const catalog = await Catalog.open(root);
+  const ruleStore = await ImportRuleStore.open(root);
   await registerAssetProtocol(catalog);
 
   if (process.argv.includes('--smoke-test')) {
@@ -69,7 +71,7 @@ async function boot() {
     quit: () => app.quit(),
   });
 
-  const imageService = new ImageService(catalog);
+  const imageService = new ImageService(catalog, undefined, ruleStore);
   const pdfImporter = new PdfImporter({ imageService });
   registerIpc({
     ipcMain,
@@ -77,6 +79,7 @@ async function boot() {
     controllerWindow,
     audience,
     catalog,
+    ruleStore,
     imageService,
     pdfImporter,
     importQueue: new ImportQueue(),

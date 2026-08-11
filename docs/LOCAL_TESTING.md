@@ -5,9 +5,9 @@
 1. Install the current Node.js LTS release. Node 20 or newer is required.
 2. Double-click `Setup and Test GM Gallery.command`. If macOS blocks it, Control-click it and choose **Open**.
 3. Wait for the automated checks to finish and GM Gallery to launch.
-4. Import `test/fixtures/GM-Gallery-Test.pdf`.
+4. Import `test/fixtures/GM-Gallery-Test.pdf`, then `test/fixtures/GM-Gallery-Curation-Test.pdf` for the curation checks.
 
-That fixture contains one 200×200 embedded image and nearby caption text. A successful end-to-end import adds one red-square image titled **The Red Square**.
+The simple fixture contains one 200×200 embedded image and nearby caption text. A successful end-to-end import adds one red-square image titled **The Red Square**. The three-page curation fixture contains a fragmented caption, nearby body prose, repeated page furniture, three full-size images, and one small ornament.
 
 ## Terminal path
 
@@ -29,6 +29,22 @@ npm start
 - Press `B`, then `Esc`; confirm the presentation becomes blank without deleting the item.
 - Rename the item, quit, and relaunch. Confirm the title and rotation persist.
 
+## Library curation check
+
+- Select **All Images**, import `GM-Gallery-Curation-Test.pdf`, and confirm a source-named folder is created.
+- Confirm **The Clockwork Knight** is reconstructed as a complete title.
+- Confirm the page-two image uses a source/page fallback and appears in **Needs Review**, rather than using the nearby damage sentence.
+- Accept one dashed suggested-tag chip in the inspector and confirm it becomes a normal confirmed tag and is then searchable.
+- Open **Held from Imports**. Confirm the 80×80 ornament is held by **Small PDF assets** and is absent from All Images.
+- Keep the ornament. Confirm it moves into the source folder and remains available after relaunch.
+- Create a campaign folder with a nested adventure folder, move an image into it, and confirm folder search, stars, and confirmed tags survive relaunch.
+- Remove an ordinary image with **Remove only** and confirm no import rule is created.
+- Remove a disposable small image with **Remove + learn small**. Adjust the proposed pixel thresholds, confirm the global or source-only scope, then verify the rule appears under **Library → Import rules**.
+- Edit that rule's thresholds, disable and re-enable it, and confirm its match count persists after relaunch.
+- Import the curation fixture again after first removing its managed copies. Confirm learned matches are held and that keeping one creates an exception.
+- In a disposable test library, open **Library → Clear library**, verify the exact counts, type `CLEAR`, and confirm All Images, folders, stars, tags, and held items are empty while Import Rules remain.
+- Use **Reset import learning** and confirm only the default **Small PDF assets** rule remains.
+
 ## HDMI TV check
 
 1. Connect the TV by HDMI.
@@ -41,7 +57,7 @@ npm start
 
 ## Representative game-book check
 
-Import a PDF you are permitted to use. Record the import summary and inspect several results. The prototype intentionally skips vector art, full pages, masks without parent artwork, small decorative images, and maps assembled from multiple PDF objects. Suggested names are best-effort and editable.
+Import a PDF you are permitted to use. Record the added, needs-review, held, duplicate, unsupported, and page-error counts. Inspect several caption-derived, page-heading-derived, and multi-image titles; confirm document context appears as searchable tags; then inspect every Needs Review item and its candidates. The app intentionally skips vector art, full pages, masks without parent artwork, and maps assembled from multiple PDF objects; small or learned decorative matches should appear under Held from Imports.
 
 ## Offline check
 

@@ -1,0 +1,106 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { mkdtemp, rm } = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+
+const { createControllerApi } = require('../src/preload/controller-api');
+const { Catalog } = require('../src/services/catalog');
+const { ImportRuleStore } = require('../src/services/import-rules');
+const { registerIpc } = require('../src/ipc');
+
+const ITEM_ID = '123e4567-e89b-42d3-a456-426614174000';
+
+function item(overrides = {}) {
+  return {
+    id: ITEM_ID, title: 'Old Map', source: 'Book.pdf', sourceKind: 'pdf', page: 2, imageNumber: 1,
+    imageFile: `${ITEM_ID}.png`, thumbFile: `${ITEM_ID}.png`, width: 210, height: 193,
+    hash: 'a'.repeat(64), mime: 'image/png', rotation: 0, createdAt: '2026-08-09T12:00:00.000Z',
+    perceptualHash: '0000000000000000', pdfPlacement: null, ...overrides,
+  };
+}
+
+test('controller preload exposes the complete curation command surface', async () => {
+  const calls = [];
+  const api = createControllerApi(async (channel, ...args) => { calls.push([channel, ...args]); }, () => {});
+
+  await api.createFolder('Campaign', null);
+  await api.setStarred([ITEM_ID], true);
+  await api.removeItem(ITEM_ID, { mode: 'remove-only' });
+  await api.clearLibrary('CLEAR');
+  await api.resetImportLearning();
+
+  assert.deepEqual(calls, [
+    ['folder:create', 'Campaign', null],
+    ['catalog:set-starred', [ITEM_ID], true],
+    ['catalog:remove', ITEM_ID, { mode: 'remove-only' }],
+    ['catalog:clear', 'CLEAR'],
+    ['rules:reset'],
+  ]);
+});
+
+test('curation IPC validates and persists folders, metadata, learning, and clearing', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'gm-gallery-curation-ipc-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const catalog = await Catalog.open(root);
+  const ruleStore = await ImportRuleStore.open(root);
+  await catalog.add(item({ reviewState: 'needs-metadata' }));
+  const handlers = new Map();
+  const sent = [];
+  const audienceCalls = [];
+  registerIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    dialog: {},
+    controllerWindow: { webContents: { send: (channel, payload) => sent.push([channel, payload]) } },
+    audience: { present() {}, blank: () => audienceCalls.push('blank'), reopen() {} },
+    catalog,
+    ruleStore,
+    imageService: {},
+    pdfImporter: {},
+    importQueue: { isBusy: () => false },
+    assetUrl: (kind, filename) => `gm-image://${kind}/${filename}`,
+  });
+
+  const folderPayload = await handlers.get('folder:create')({}, 'Campaign', null);
+  const folderId = folderPayload.folders[0].id;
+  await handlers.get('catalog:move-items')({}, [ITEM_ID], folderId);
+  await handlers.get('catalog:set-starred')({}, [ITEM_ID], true);
+  await handlers.get('catalog:set-tags')({}, ITEM_ID, ['Map', 'night', 'map']);
+  await handlers.get('review:mark-reviewed')({}, [ITEM_ID]);
+
+  assert.equal(catalog.list()[0].folderId, folderId);
+  assert.equal(catalog.list()[0].starred, true);
+  assert.deepEqual(catalog.list()[0].tags, ['Map', 'night']);
+  assert.equal(catalog.list()[0].reviewState, 'reviewed');
+
+  await handlers.get('catalog:remove')({}, ITEM_ID, {
+    mode: 'remove-and-learn', ruleType: 'size', scope: { type: 'global' },
+    parameters: { maxShortEdge: 193, maxArea: 40_530 },
+  });
+  assert.equal(catalog.list().length, 0);
+  assert.equal(ruleStore.list().length, 2);
+  assert.equal(ruleStore.list()[1].type, 'size');
+
+  const secondId = '123e4567-e89b-42d3-a456-426614174001';
+  await catalog.add(item({ id: secondId, hash: 'b'.repeat(64), imageFile: `${secondId}.png`, thumbFile: `${secondId}.png` }));
+  await handlers.get('catalog:remove')({}, secondId, {
+    mode: 'remove-and-learn', ruleType: 'decoration', scope: { type: 'source', source: 'Book.pdf' },
+    parameters: { maxHammingDistance: 4, aspectTolerance: 0.05 },
+  });
+  const decorationRule = ruleStore.list().at(-1);
+  assert.equal(decorationRule.type, 'decoration');
+  assert.equal(decorationRule.scope.type, 'source');
+  assert.equal(decorationRule.parameters.maxHammingDistance, 4);
+  assert.equal(decorationRule.parameters.aspectTolerance, 0.05);
+
+  const thirdId = '123e4567-e89b-42d3-a456-426614174002';
+  await catalog.add(item({ id: thirdId, hash: 'c'.repeat(64), imageFile: `${thirdId}.png`, thumbFile: `${thirdId}.png` }));
+  await assert.rejects(handlers.get('catalog:clear')({}, 'delete'), /CLEAR/);
+  await handlers.get('catalog:clear')({}, 'CLEAR');
+
+  assert.equal(catalog.list().length, 0);
+  assert.equal(catalog.listFolders().length, 0);
+  assert.equal(ruleStore.list().length, 3);
+  assert.ok(audienceCalls.length >= 2);
+  assert.ok(sent.some(([channel]) => channel === 'catalog:changed'));
+});

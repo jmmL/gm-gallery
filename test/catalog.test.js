@@ -55,7 +55,7 @@ test('Catalog persists additions, renames, and wrapped rotation atomically', asy
   assert.equal(reopened.list()[0].title, 'Widow of the Mere');
   assert.equal(reopened.list()[0].rotation, 0);
   assert.equal(await exists(path.join(directory, 'catalog.json.tmp')), false);
-  assert.equal(JSON.parse(await readFile(path.join(directory, 'catalog.json'), 'utf8')).version, 1);
+  assert.equal(JSON.parse(await readFile(path.join(directory, 'catalog.json'), 'utf8')).version, 2);
 });
 
 test('Catalog rejects a duplicate content hash without changing storage', async (t) => {

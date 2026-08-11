@@ -8,7 +8,13 @@ function normalizeSearch(value) {
 }
 
 function itemSearchText(item) {
-  return normalizeSearch(`${item.title || ''} ${item.source || ''} page ${item.page || ''}`);
+  return normalizeSearch([
+    item.title || '',
+    item.source || '',
+    `page ${item.page || ''}`,
+    ...(Array.isArray(item.tags) ? item.tags : []),
+    item.folderPath || '',
+  ].join(' '));
 }
 
 function filterItems(items, query) {

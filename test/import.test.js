@@ -104,6 +104,19 @@ test('ImportQueue never overlaps jobs and continues after a failed job', async (
   assert.deepEqual(results[1], { status: 'fulfilled', value: 'b' });
 });
 
+test('ImportQueue reports busy state until every queued job settles', async () => {
+  const queue = new ImportQueue();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+
+  const job = queue.add(() => gate);
+  await Promise.resolve();
+  assert.equal(queue.isBusy(), true);
+  release();
+  await job;
+  assert.equal(queue.isBusy(), false);
+});
+
 test('ImageService stores normalized artwork and detects duplicate decoded content', async (t) => {
   const { directory, catalog, cleanup } = await tempCatalog();
   t.after(cleanup);
@@ -127,7 +140,7 @@ test('ImageService stores normalized artwork and detects duplicate decoded conte
   const first = await service.importPdfImage({ width, height, data: rgba }, meta);
   const second = await service.importPdfImage({ width, height, data: rgba }, { ...meta, imageNumber: 2 });
 
-  assert.equal(first.status, 'extracted');
+  assert.equal(first.status, 'added');
   assert.equal(second.status, 'duplicate');
   assert.equal(catalog.list().length, 1);
   assert.deepEqual(await readdir(path.join(directory, 'images')), [`${first.item.id}.png`]);
@@ -146,7 +159,7 @@ test('ImageService imports a loose image using its filename as the title', async
 
   const summary = await service.importLoose([source], () => {});
 
-  assert.deepEqual(summary, { extracted: 1, duplicates: 0, decorative: 0, unsupported: 0 });
+  assert.deepEqual(summary, { added: 1, needsReview: 0, held: 0, duplicates: 0, unsupported: 0 });
   assert.equal(catalog.list()[0].title, 'Moonlit Keep');
   assert.equal(catalog.list()[0].source, 'Moonlit Keep.jpg');
 });
@@ -156,9 +169,9 @@ test('PdfImporter tracks transforms, names nearby artwork, and counts skipped op
   const imageService = {
     async importPdfImage(image, meta) {
       seen.push({ image, meta });
-      if (image.width < 128) return { status: 'decorative' };
+      if (image.width < 128) return { status: 'held' };
       if (seen.length === 3) return { status: 'duplicate' };
-      return { status: 'extracted', item: { id: `item-${seen.length}` } };
+      return { status: 'added', item: { id: `item-${seen.length}` } };
     },
   };
   const page = {
@@ -198,9 +211,10 @@ test('PdfImporter tracks transforms, names nearby artwork, and counts skipped op
   const summary = await importer.import('/books/Clockwork.pdf', (event) => progress.push(event));
 
   assert.deepEqual(summary, {
-    extracted: 1,
+    added: 1,
+    needsReview: 0,
+    held: 1,
     duplicates: 1,
-    decorative: 1,
     unsupported: 1,
     pageErrors: 0,
   });
@@ -250,6 +264,58 @@ test('resolvePageObject waits when PDF.js returns its pending null sentinel', as
   assert.equal(await resolvePageObject(objects, 'img_p0_1'), expected);
 });
 
+test('PdfImporter resolves global PDF.js images from the common object cache', async () => {
+  const expected = { width: 200, height: 200, data: Buffer.alloc(120_000) };
+  const seen = [];
+  const importer = new PdfImporter({
+    imageService: {
+      async importPdfImage(image) {
+        seen.push(image);
+        return { status: 'added' };
+      },
+    },
+    ops: OPS,
+    readPdf: async () => Buffer.from('%PDF-fake'),
+    pdfLoader: async () => ({
+      numPages: 1,
+      async getPage() {
+        return {
+          objs: {
+            get() {
+              throw new Error('global image requested from page-local cache');
+            },
+          },
+          commonObjs: {
+            get(_id, callback) {
+              callback(expected);
+              return null;
+            },
+          },
+          async getOperatorList() {
+            return {
+              fnArray: [OPS.paintImageXObject],
+              argsArray: [['g_d0_img_p21_3']],
+            };
+          },
+          async getTextContent() { return { items: [] }; },
+        };
+      },
+    }),
+  });
+
+  const summary = await importer.import('/books/Global-image.pdf');
+
+  assert.deepEqual(summary, {
+    added: 1,
+    needsReview: 0,
+    held: 0,
+    duplicates: 0,
+    unsupported: 0,
+    pageErrors: 0,
+  });
+  assert.deepEqual(seen, [expected]);
+});
+
 test('PdfImporter extracts and captions a real embedded PDF image through PDF.js', async (t) => {
   const { directory, catalog, cleanup } = await tempCatalog();
   t.after(cleanup);
@@ -260,9 +326,10 @@ test('PdfImporter extracts and captions a real embedded PDF image through PDF.js
   const summary = await importer.import(pdfPath, () => {});
 
   assert.deepEqual(summary, {
-    extracted: 1,
+    added: 1,
+    needsReview: 0,
+    held: 0,
     duplicates: 0,
-    decorative: 0,
     unsupported: 0,
     pageErrors: 0,
   });

@@ -1,38 +1,44 @@
-# GM Gallery 0.1.0 verification
+# GM Gallery 0.2.0 verification
 
-Verification date: 10 August 2026 (UTC)
+Verification date: 10 August 2026 (Europe/London)
 
 ## Automated checks
 
-- `npm test`: **35 tests passed, 0 failed**.
-- `npm run build`: controller, audience, sandboxed preload bundles, and ICNS icon generated successfully.
+- `npm run verify`: **75 tests passed, 0 failed**, followed by a successful production build.
 - `node --check` over every JavaScript file in `src`, `scripts`, and `test`: no syntax errors.
-- `npm audit --omit=dev`: **0 runtime vulnerabilities**.
-- Real PDF.js integration fixture: extracted a 200×200 embedded RGB image, inferred the nearby title “The Red Square,” and persisted the managed image and thumbnail.
-- Local acceptance fixture generator: produced `test/fixtures/GM-Gallery-Test.pdf` with an embedded 200×200 image and nearby caption for repeatable Mac testing.
-- Corrupt-catalog, duplicate-image, small-image, unsupported-image, bad-page, queued-import, rotation, blanking, search, IPC validation, renderer interaction, display-placement, and controller-close behaviours are covered by automated tests.
+- `npm run fixture`: regenerated both committed acceptance PDFs successfully.
+- `npm run smoke`: Electron opened the real application in smoke mode and exited successfully on macOS. This check was run outside the filesystem sandbox so macOS could register the GUI application.
+- `npm run dist:mac`: produced the unsigned Apple Silicon installer `release/GM-Gallery-0.2.0-arm64.dmg`.
+- The packaged `GM Gallery.app` also passed its no-window smoke test directly from `release/mac-arm64`.
+- `npm pack --dry-run --json`: successful; the package contains 34 runtime entries and excludes tests, documentation fixtures, and local source PDFs.
+- Real PDF.js fixture coverage includes fragmented caption reconstruction, repeated furniture, nearby body prose, a held ornament, global image objects from `commonObjs`, individual bad pages, and embedded raster extraction.
+- Catalog coverage includes version-1 migration, nested-folder cycles, unfiling on folder deletion, stars, tags, review state, held activation, lazy visual fingerprints, and rollback/completion of interrupted clear and remove transactions.
+- Renderer and IPC coverage includes smart views, folder operations, stars, explicit tag-suggestion acceptance, editable import-rule thresholds, removal with and without learning, held-image resolution, and typed `CLEAR` confirmation.
 
-## Apple Silicon package checks
+## Representative game-book audit
 
-- Electron Builder produced `GM Gallery.app` for `darwin-arm64`.
+The local `ExampleMountain_Hyperlinked.pdf` was imported into a disposable catalog without modifying the source file:
+
+- 71 managed candidates: 52 active and 19 held.
+- Import summary: 5 added, 47 needs review, 19 held, 28 duplicate encounters, 0 unsupported, and 0 page errors.
+- 57 items are conservatively marked Needs Review across active and held content.
+- Confident examples include **8: Koffing’s Lair**, **18: Hall Pit**, **Raticate**, **Mankey**, **Zubat**, **Haunter**, **Voltorb**, and **Pinsir**.
+- Nearby rules prose such as Usage, Effect, Resistances, Vulnerabilities, and move descriptions is retained as review context rather than trusted as an automatic title.
+
+## Installer checks
+
+- DMG size: 148,181,101 bytes.
+- SHA-256: `27ca69e36a1a6678188b59783ee35956edee2e613a3745b08e8e9bdfa8b33b46`.
+- `hdiutil verify`: all partition and disk-image checksums valid.
+- Packaged bundle version: 0.2.0.
 - Main executable: Mach-O 64-bit ARM64.
-- Sharp native module: Mach-O 64-bit ARM64 bundle.
-- libvips dependency: Mach-O 64-bit ARM64 dynamic library.
-- PDF.js canvas dependency: Mach-O 64-bit ARM64 dynamic library.
-- Custom `icon.icns` is referenced by `CFBundleIconFile`.
-- `unzip -t release/GM-Gallery-0.1.0-arm64.zip`: no compressed-data errors.
-- The final ZIP preserves Electron Framework symlinks rather than dereferencing them.
+- Code signing was intentionally skipped; the local prototype remains unsigned and unnotarised.
 
-## Limits of this verification
+## Manual acceptance still required
 
-The build host is Linux without permission to access a graphical display or D-Bus. The packaged macOS application therefore could not be launched here, and actual HDMI monitor placement could not be exercised. Those behaviours are implemented and their pure geometry/state contracts are tested, but they still need the following short acceptance check on an Apple Silicon Mac:
+The automated Electron smoke does not exercise a visible controller window or physical display. Before release, complete the checklist in `docs/LOCAL_TESTING.md`, especially:
 
-- Control-click/Open succeeds for the unsigned application, or quarantine is removed as documented.
-- Controller window opens and the audience window is black.
-- Connecting an extended TV moves the audience window there full-screen.
-- A representative RPG PDF imports embedded artwork and offers useful suggested names.
-- Clicking a thumbnail presents it; `R` rotates it; `B` and `Esc` blank it.
-- Renamed titles and rotations persist after relaunch.
-- The app imports and presents with networking disabled.
-
-The prototype is unsigned and not notarised. It is intended for local testing, not public distribution in its current form.
+- nested-folder, review, held, rule-editing, clear/reset, and relaunch persistence flows in the visible app;
+- an extended HDMI display with presentation, rotation, blanking, disconnect, and reconnect;
+- offline relaunch and import after dependencies are installed;
+- first-launch behaviour for the unsigned, unnotarised app.

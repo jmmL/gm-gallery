@@ -48,7 +48,8 @@ Keep domain logic independent of Electron where practical. Keep renderer access 
 3. Make the smallest coherent change.
 4. Run the focused test, then `npm run verify`.
 5. If the change affects launch, PDF import, display selection, presentation, rotation, blanking, or persistence, run the matching steps in `docs/LOCAL_TESTING.md` on macOS.
-6. Summarize automated evidence separately from manual Mac evidence. Never imply that an external TV was tested when it was not.
+6. For every new user-facing feature, increment the application version using semantic versioning and run `npm run dist:mac` to produce a fresh unsigned Apple Silicon DMG. Report the DMG path so the user can install and try it; the feature is not complete without this release artifact.
+7. Summarize automated evidence separately from manual Mac evidence. Never imply that an external TV was tested when it was not.
 
 ## Decision-making autonomy
 
@@ -63,3 +64,4 @@ Keep domain logic independent of Electron where practical. Keep renderer access 
 - New behaviour has automated coverage where feasible.
 - Mac-specific behaviour has either fresh manual evidence or an explicit untested caveat.
 - README and local-testing instructions match any changed command or user flow.
+- Every new user-facing feature has a new semantic version and a freshly built Apple Silicon DMG whose path is reported to the user.

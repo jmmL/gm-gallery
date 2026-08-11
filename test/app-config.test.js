@@ -36,7 +36,7 @@ test('managed asset URLs round-trip without permitting traversal', () => {
   assert.throws(() => resolveAssetRequest('gm-image://other/map.png', catalog), /asset/i);
 });
 
-test('package configuration produces unsigned Apple Silicon DMG and ZIP artifacts', () => {
+test('package configuration produces only an unsigned Apple Silicon DMG', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.main, 'src/main.js');
   assert.equal(pkg.build.appId, 'uk.co.gmgallery.prototype');
@@ -44,10 +44,7 @@ test('package configuration produces unsigned Apple Silicon DMG and ZIP artifact
   assert.equal(pkg.build.mac.identity, null);
   assert.equal(pkg.build.mac.icon, 'assets/icon.icns');
   assert.deepEqual(pkg.files, ['src/**/*', '.build/**/*', 'assets/**/*', 'README.md']);
-  assert.deepEqual(pkg.build.mac.target, [
-    { target: 'dmg', arch: ['arm64'] },
-    { target: 'zip', arch: ['arm64'] },
-  ]);
+  assert.deepEqual(pkg.build.mac.target, [{ target: 'dmg', arch: ['arm64'] }]);
 });
 
 test('generated app icon is a length-valid multi-resolution ICNS container', async () => {
