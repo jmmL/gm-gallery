@@ -25,6 +25,7 @@ function createControllerApi(invoke, on, removeListener = () => {}) {
     moveItems: (ids, folderId = null) => invoke('catalog:move-items', ids, folderId),
     setStarred: (ids, starred) => invoke('catalog:set-starred', ids, starred),
     setTags: (id, tags) => invoke('catalog:set-tags', id, tags),
+    setImageBackground: (id, mode) => invoke('catalog:set-background', id, mode),
     markReviewed: (ids) => invoke('review:mark-reviewed', ids),
     keepHeld: (id) => invoke('review:keep-held', id),
     discardHeld: (id) => invoke('review:discard-held', id),

@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { createControllerApi } = require('../src/preload/controller-api');
+const { buildAssetUrl } = require('../src/app-config');
 const { Catalog } = require('../src/services/catalog');
 const { ImportRuleStore } = require('../src/services/import-rules');
 const { registerIpc } = require('../src/ipc');
@@ -27,6 +28,7 @@ test('controller preload exposes the complete curation command surface', async (
 
   await api.createFolder('Campaign', null);
   await api.setStarred([ITEM_ID], true);
+  await api.setImageBackground(ITEM_ID, 'transparent');
   await api.removeItem(ITEM_ID, { mode: 'remove-only' });
   await api.removeItems([ITEM_ID, secondId]);
   await api.combineItems([ITEM_ID, secondId]);
@@ -36,12 +38,43 @@ test('controller preload exposes the complete curation command surface', async (
   assert.deepEqual(calls, [
     ['folder:create', 'Campaign', null],
     ['catalog:set-starred', [ITEM_ID], true],
+    ['catalog:set-background', ITEM_ID, 'transparent'],
     ['catalog:remove', ITEM_ID, { mode: 'remove-only' }],
     ['catalog:remove-many', [ITEM_ID, secondId]],
     ['catalog:combine', [ITEM_ID, secondId]],
     ['catalog:clear', 'CLEAR'],
     ['rules:reset'],
   ]);
+});
+
+test('background IPC persists a validated mode, refreshes the current item, and serializes virtual URLs', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'gm-gallery-background-ipc-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const catalog = await Catalog.open(root);
+  await catalog.add(item());
+  const handlers = new Map();
+  const refreshed = [];
+  registerIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    dialog: {}, controllerWindow: { webContents: { send() {} } },
+    audience: { present() {}, refresh: (value) => refreshed.push(value), blank() {}, reopen() {} },
+    catalog,
+    ruleStore: await ImportRuleStore.open(root),
+    imageService: {}, pdfImporter: {}, importQueue: { isBusy: () => false },
+    assetUrl: buildAssetUrl,
+  });
+
+  const original = await handlers.get('catalog:get')();
+  assert.equal(original.items[0].imageUrl, `gm-image://images/${ITEM_ID}.png`);
+  const result = await handlers.get('catalog:set-background')({}, ITEM_ID, 'transparent');
+
+  assert.equal(catalog.list()[0].backgroundMode, 'transparent');
+  assert.equal(result.items[0].imageUrl, `gm-image://images/${ITEM_ID}.png?background=transparent`);
+  assert.equal(result.items[0].thumbUrl, `gm-image://thumbs/${ITEM_ID}.png?background=transparent`);
+  assert.equal(refreshed.length, 1);
+  assert.equal(refreshed[0].imageUrl, result.items[0].imageUrl);
+  await assert.rejects(handlers.get('catalog:set-background')({}, ITEM_ID, 'sepia'), /background/i);
+  assert.equal(catalog.list()[0].backgroundMode, 'transparent');
 });
 
 test('combine IPC validates active ordered IDs and returns the combined item identifier', async (t) => {

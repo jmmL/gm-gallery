@@ -1,4 +1,5 @@
 const { edgeFor } = require('./domain/import-rules');
+const { validateBackgroundMode } = require('./app-config');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -29,14 +30,19 @@ function validateFolderName(value) {
   return name;
 }
 
-function serializeCatalog(catalog, assetUrl, ruleStore = null, importing = false) {
-  const warnings = [catalog.warning, ruleStore?.warning].filter(Boolean);
-  const items = catalog.list().map((item) => ({
+function decorateItem(catalog, assetUrl, item) {
+  const options = { backgroundMode: item.backgroundMode };
+  return {
     ...item,
     folderPath: item.folderId ? catalog.folderPath(item.folderId) : '',
-    imageUrl: assetUrl('images', item.imageFile),
-    thumbUrl: assetUrl('thumbs', item.thumbFile),
-  }));
+    imageUrl: assetUrl('images', item.imageFile, options),
+    thumbUrl: assetUrl('thumbs', item.thumbFile, options),
+  };
+}
+
+function serializeCatalog(catalog, assetUrl, ruleStore = null, importing = false) {
+  const warnings = [catalog.warning, ruleStore?.warning].filter(Boolean);
+  const items = catalog.list().map((item) => decorateItem(catalog, assetUrl, item));
   return {
     warning: warnings.join(' '),
     items,
@@ -132,7 +138,7 @@ function registerIpc({
   const decoratedItem = (id) => {
     const item = catalog.find(validateId(id));
     if (item.state !== 'active') throw new TypeError('held images cannot be presented');
-    return { ...item, imageUrl: assetUrl('images', item.imageFile), thumbUrl: assetUrl('thumbs', item.thumbFile) };
+    return decorateItem(catalog, assetUrl, item);
   };
   const requireIdle = () => { if (isBusy()) throw new Error('Wait for the current import to finish.'); };
 
@@ -144,6 +150,11 @@ function registerIpc({
     return changed();
   });
   ipcMain.handle('catalog:set-tags', async (_event, id, tags) => { await catalog.setTags(validateId(id), tags); return changed(); });
+  ipcMain.handle('catalog:set-background', async (_event, id, mode) => {
+    const item = await catalog.setBackgroundMode(validateId(id), validateBackgroundMode(mode));
+    audience.refresh(decorateItem(catalog, assetUrl, item));
+    return changed();
+  });
 
   ipcMain.handle('folder:create', async (_event, name, parentId) => { await catalog.createFolder(validateFolderName(name), validateOptionalId(parentId)); return changed(); });
   ipcMain.handle('folder:rename', async (_event, id, name) => { await catalog.renameFolder(validateId(id), validateFolderName(name)); return changed(); });
@@ -268,6 +279,7 @@ function registerIpc({
 
 module.exports = {
   learnedRuleFor,
+  decorateItem,
   registerIpc,
   serializeCatalog,
   validateId,

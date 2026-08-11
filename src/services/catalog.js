@@ -16,6 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const SHA256 = /^[0-9a-f]{64}$/i;
 const PHASH = /^[0-9a-f]{16}$/i;
 const ROTATIONS = new Set([0, 90, 180, 270]);
+const BACKGROUND_MODES = new Set(['original', 'transparent']);
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -67,6 +68,7 @@ function itemDefaults(item) {
     perceptualHash: item.perceptualHash ?? null,
     contentCoverage: item.contentCoverage ?? null,
     pdfPlacement: item.pdfPlacement ?? null,
+    backgroundMode: item.backgroundMode ?? 'original',
   };
 }
 
@@ -133,6 +135,7 @@ function validateItem(input) {
     || item.contentCoverage < 0 || item.contentCoverage > 1)) {
     throw new TypeError('content coverage must be between 0 and 1');
   }
+  if (!BACKGROUND_MODES.has(item.backgroundMode)) throw new TypeError('invalid image background mode');
   item.pdfPlacement = validatePlacement(item.pdfPlacement);
   if (item.state === 'held') item.folderId = null;
   return item;
@@ -402,6 +405,14 @@ class Catalog {
     const previous = item.rotation;
     item.rotation = normalizeRotation(item.rotation + 90);
     try { await this.persist(); return clone(item); } catch (error) { item.rotation = previous; throw error; }
+  }
+
+  async setBackgroundMode(id, mode) {
+    if (!BACKGROUND_MODES.has(mode)) throw new TypeError('invalid image background mode');
+    const item = this.find(id);
+    const previous = item.backgroundMode;
+    item.backgroundMode = mode;
+    try { await this.persist(); return clone(item); } catch (error) { item.backgroundMode = previous; throw error; }
   }
 
   async createFolder(name, parentId = null, sourceKey = null) {

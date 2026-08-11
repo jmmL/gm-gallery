@@ -58,6 +58,23 @@ test('Catalog persists additions, renames, and wrapped rotation atomically', asy
   assert.equal(JSON.parse(await readFile(path.join(directory, 'catalog.json'), 'utf8')).version, 2);
 });
 
+test('Catalog defaults, persists, validates, and rolls back image background mode', async (t) => {
+  const { directory, cleanup } = await tempCatalog();
+  t.after(cleanup);
+  const catalog = await Catalog.open(directory);
+  await catalog.add({ ...SAMPLE_ITEM });
+
+  assert.equal(catalog.list()[0].backgroundMode, 'original');
+  await catalog.setBackgroundMode(SAMPLE_ITEM.id, 'transparent');
+  const reopened = await Catalog.open(directory);
+  assert.equal(reopened.list()[0].backgroundMode, 'transparent');
+  await assert.rejects(reopened.setBackgroundMode(SAMPLE_ITEM.id, 'blue'), /background/i);
+
+  reopened.persist = async () => { throw new Error('disk unavailable'); };
+  await assert.rejects(reopened.setBackgroundMode(SAMPLE_ITEM.id, 'original'), /disk unavailable/);
+  assert.equal(reopened.list()[0].backgroundMode, 'transparent');
+});
+
 test('Catalog rejects a duplicate content hash without changing storage', async (t) => {
   const { directory, cleanup } = await tempCatalog();
   t.after(cleanup);
