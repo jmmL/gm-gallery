@@ -223,6 +223,47 @@ test('ImageService combines rotated managed images left to right and preserves o
   assert.equal(mixedFolderResult.item.folderId, null);
 });
 
+test('ImageService applies transparent background mode during combination without changing originals', async (t) => {
+  const root = await tempRoot(t);
+  const catalog = await Catalog.open(root);
+  const service = new ImageService(catalog, sharp);
+  const subjectId = '123e4567-e89b-42d3-a456-426614174026';
+  const panelId = '123e4567-e89b-42d3-a456-426614174027';
+  const subjectPixels = Buffer.from([
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  ]);
+  const subject = await sharp(subjectPixels, { raw: { width: 3, height: 3, channels: 4 } }).png().toBuffer();
+  const panel = await sharp({ create: { width: 1, height: 3, channels: 4, background: '#ff0000' } }).png().toBuffer();
+  for (const current of [
+    { id: subjectId, image: subject, width: 3, hash: '3'.repeat(64), backgroundMode: 'transparent' },
+    { id: panelId, image: panel, width: 1, hash: '4'.repeat(64), backgroundMode: 'original' },
+  ]) {
+    const filename = `${current.id}.png`;
+    await writeFile(catalog.assetPath('images', filename), current.image);
+    await writeFile(catalog.assetPath('thumbs', filename), current.image);
+    await catalog.add({
+      id: current.id, title: current.id === subjectId ? 'Peryton' : 'Panel', source: 'Book.pdf',
+      page: 1, imageNumber: 1, imageFile: filename, thumbFile: filename, width: current.width, height: 3,
+      hash: current.hash, mime: 'image/png', rotation: 0, createdAt: '2026-08-11T12:00:00.000Z',
+      titleOrigin: 'manual', reviewState: 'reviewed', state: 'active', backgroundMode: current.backgroundMode,
+    });
+  }
+
+  const result = await service.combineManaged([subjectId, panelId]);
+  const combined = catalog.find(result.item.id);
+  const { data, info } = await sharp(await readFile(catalog.assetPath('images', combined.imageFile)))
+    .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+
+  assert.deepEqual({ width: info.width, height: info.height }, { width: 4, height: 3 });
+  assert.equal(data[(0 * 4 + 0) * 4 + 3], 0);
+  assert.deepEqual([...data.subarray((1 * 4 + 1) * 4, (1 * 4 + 1) * 4 + 4)], [0, 0, 0, 255]);
+  assert.deepEqual([...data.subarray((1 * 4 + 3) * 4, (1 * 4 + 3) * 4 + 4)], [255, 0, 0, 255]);
+  assert.deepEqual(await readFile(catalog.assetPath('images', `${subjectId}.png`)), subject);
+  assert.deepEqual(await readFile(catalog.assetPath('images', `${panelId}.png`)), panel);
+});
+
 test('ImageService rejects held combination inputs without changing managed content', async (t) => {
   const root = await tempRoot(t);
   const catalog = await Catalog.open(root);

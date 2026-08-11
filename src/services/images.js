@@ -252,7 +252,10 @@ class ImageService {
     if (items.some((item) => item.state !== 'active')) throw new TypeError('only active images can be combined');
     const images = [];
     for (const item of items) {
-      const source = await readFile(this.catalog.assetPath('images', item.imageFile));
+      const managedImage = await readFile(this.catalog.assetPath('images', item.imageFile));
+      const source = item.backgroundMode === 'transparent'
+        ? await removeEdgeConnectedWhite(managedImage, this.processor)
+        : managedImage;
       const { data, info } = await this.processor(source)
         .rotate(item.rotation || 0)
         .ensureAlpha()
