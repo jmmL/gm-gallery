@@ -26,6 +26,9 @@ See `docs/LOCAL_TESTING.md` for the external-TV acceptance checklist and useful 
 - Organises artwork into nested source folders, with stars and editable tags.
 - Searches titles, confirmed tags, folder paths, source filenames, and page numbers.
 - Holds small or learned decorative matches for review instead of silently discarding them.
+- Selects several images for batch filing, tagging, starring, review, or removal.
+- Learns to hold empty or near-empty images using an editable meaningful-content threshold.
+- Combines selected image pieces from left to right into a new managed image while preserving every original.
 - Removes individual managed copies with an explicit optional learning signal.
 - Clears all managed library content without deleting source files or learned import rules.
 - Presents an image on the first connected non-primary display.
@@ -35,7 +38,7 @@ See `docs/LOCAL_TESTING.md` for the external-TV acceptance checklist and useful 
 
 ## Install the supplied Apple Silicon app
 
-1. Open `GM-Gallery-0.2.0-arm64.dmg`.
+1. Open `GM-Gallery-0.3.0-arm64.dmg`.
 2. Drag **GM Gallery.app** into Applications.
 3. On first launch, Control-click the installed app, choose **Open**, then confirm.
 
@@ -53,7 +56,7 @@ The supplied project builds an unsigned Apple Silicon application for macOS 13 o
 
 1. Install the current [Node.js LTS](https://nodejs.org/) if it is not already installed.
 2. Double-click **Build GM Gallery.command**. If macOS blocks the script, Control-click it and choose **Open**.
-3. When the `release` folder opens, install `GM-Gallery-0.2.0-arm64.dmg`.
+3. When the `release` folder opens, install `GM-Gallery-0.3.0-arm64.dmg`.
 4. On first launch, Control-click **GM Gallery.app**, choose **Open**, then confirm. This is necessary because the prototype is not signed or notarised.
 
 You can instead build from Terminal:
@@ -73,8 +76,10 @@ During play, GM Gallery is an ordinary double-clickable app and does not require
 4. Select a parent folder if required, then choose **Import PDF** or **Add images**. A source-named child folder is created automatically.
 5. Use **Needs Review** to correct uncertain names and **Held from Imports** to keep or discard filtered artwork.
 6. Search or browse folders, then click a thumbnail to show it to the players. Star useful table images and add confirmed tags in the inspector.
-7. Click the large preview or press `R` to rotate clockwise.
-8. Press `B` or `Esc` to blank the TV. **TV window** reopens or repositions the audience output.
+7. Use thumbnail checkboxes to select several images. The numbered markers show their order; **Select all**, **Clear**, and the batch bar provide multi-image actions.
+8. For artwork extracted as separate parts of a page spread, select the left piece first and each following piece in order, then click **Combine**. The new combined image is added to the library and the originals remain.
+9. Click the large preview or press `R` to rotate clockwise.
+10. Press `B` or `Esc` to blank the TV. **TV window** reopens or repositions the audience output.
 
 ## PDF limitations
 
@@ -86,7 +91,7 @@ This prototype deliberately extracts embedded raster artwork only. It will not e
 - image masks without their parent artwork;
 - unreadable or extremely tiny raster objects below 16 pixels on an edge or 256 total pixels.
 
-The default **Small PDF assets** rule holds images below 128 pixels on an edge or 40,000 total pixels in **Held from Imports**. Keeping one creates an exception; removing an image with **Remove + learn** can add an explainable size or near-decoration rule. PDF internals are inconsistent, so the import summary separates added, needs-review, held, duplicate, unsupported, and failed-page counts.
+The default **Small PDF assets** rule holds images below 128 pixels on an edge or 40,000 total pixels in **Held from Imports**. Keeping one creates an exception; removing an image with **Remove + learn** can add an explainable size, empty/near-empty, or near-decoration rule. Empty-image learning measures meaningful pixels against the dominant background colour, and future matches are held for review rather than deleted. PDF internals are inconsistent, so the import summary separates added, needs-review, held, duplicate, unsupported, and failed-page counts.
 
 Automatic names are confidence-based. An authored figure caption takes priority; otherwise the importer uses the owning layout-region heading or a unique page heading. Body prose, ambiguous multi-entry pages, and continuation artwork receive a source/page fallback and enter **Needs Review**. Confident document context becomes a searchable tag, while carried or uncertain context remains a suggested tag until you accept it. Classification is deterministic, local, and does not require an AI model.
 

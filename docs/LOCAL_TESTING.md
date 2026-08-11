@@ -40,10 +40,20 @@ npm start
 - Create a campaign folder with a nested adventure folder, move an image into it, and confirm folder search, stars, and confirmed tags survive relaunch.
 - Remove an ordinary image with **Remove only** and confirm no import rule is created.
 - Remove a disposable small image with **Remove + learn small**. Adjust the proposed pixel thresholds, confirm the global or source-only scope, then verify the rule appears under **Library → Import rules**.
+- Remove a blank or nearly blank disposable image with **Remove + learn empty/near-empty**. Adjust the meaningful-content percentage and verify a later matching import goes to **Held from Imports**, not the bin.
 - Edit that rule's thresholds, disable and re-enable it, and confirm its match count persists after relaunch.
 - Import the curation fixture again after first removing its managed copies. Confirm learned matches are held and that keeping one creates an exception.
 - In a disposable test library, open **Library → Clear library**, verify the exact counts, type `CLEAR`, and confirm All Images, folders, stars, tags, and held items are empty while Import Rules remain.
 - Use **Reset import learning** and confirm only the default **Small PDF assets** rule remains.
+
+## Multi-select and combination check
+
+- Import or add at least three disposable images, including two differently coloured pieces that can be read left to right.
+- Select the right piece and then the left piece. Confirm their numbered markers show that selection order, then use **Clear**.
+- Click **Select all**, confirm every visible image is selected, and clear again.
+- Select the left piece first and the right piece second. Click **Combine** and confirm one new image shows the pieces left to right.
+- Confirm each saved source rotation was applied to the combined pixels, the combined image is editable and presentable, and every original remains in the library.
+- Select two disposable images, click **Remove**, verify the confirmation contains the exact count, and confirm their managed copies disappear while their source files remain untouched.
 
 ## HDMI TV check
 
