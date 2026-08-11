@@ -33,7 +33,7 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
   function getRefs() {
     for (const id of [
       'add-images', 'batch-actions', 'batch-add-tags', 'batch-combine', 'batch-count', 'batch-folder', 'batch-move',
-      'batch-clear', 'batch-remove', 'batch-reviewed', 'batch-select-all', 'batch-star', 'batch-tags', 'batch-unstar', 'blank',
+      'background-mode', 'batch-clear', 'batch-remove', 'batch-reviewed', 'batch-select-all', 'batch-star', 'batch-tags', 'batch-unstar', 'blank',
       'cancel-clear', 'cancel-remove', 'clear-confirmation', 'clear-counts', 'clear-library',
       'clear-sheet', 'close-settings', 'confirm-clear', 'count', 'delete', 'delete-folder',
       'discard-held', 'empty-state', 'folder-parent', 'folder-tools', 'folder-tree', 'gallery',
@@ -161,6 +161,8 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
     refs['selected-image'].src = item.imageUrl;
     refs['selected-image'].alt = item.title;
     refs['selected-image'].style.transform = `rotate(${item.rotation || 0}deg)`;
+    refs['background-mode'].value = item.backgroundMode || 'original';
+    refs['selected-preview'].classList.toggle('transparent-background', item.backgroundMode === 'transparent');
     refs['star-selected'].textContent = item.starred ? '★' : '☆';
     refs['star-selected'].setAttribute('aria-label', item.starred ? 'Unstar image' : 'Star image');
     refs.tags.value = (item.tags || []).join(', ');
@@ -220,7 +222,7 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
       star.addEventListener('click', () => action(() => api.setStarred([item.id], !item.starred), 'Could not change star'));
       const card = element(document, 'button', `image-card${item.id === state.selectedId ? ' selected' : ''}`);
       card.type = 'button'; card.dataset.id = item.id; card.setAttribute('aria-label', `${active(item) ? 'Present' : 'Inspect'} ${item.title}`);
-      const imageShell = element(document, 'span', 'card-image');
+      const imageShell = element(document, 'span', `card-image${item.backgroundMode === 'transparent' ? ' transparent-background' : ''}`);
       const image = element(document, 'img'); image.src = item.thumbUrl; image.alt = ''; image.loading = 'lazy'; imageShell.append(image);
       const copy = element(document, 'span', 'card-copy');
       copy.append(element(document, 'span', 'card-title', item.title), element(document, 'span', 'card-meta', formatMeta(item)));
@@ -335,6 +337,7 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
     refs['reopen-audience'].addEventListener('click', () => action(() => api.reopenAudience(), 'Could not open TV window'));
     refs.rotate.addEventListener('click', rotate); refs['selected-preview'].addEventListener('click', rotate);
     refs['rename-form'].addEventListener('submit', (event) => { event.preventDefault(); const item = selected(); const title = refs.rename.value.replace(/\s+/g, ' ').trim(); if (item && title) action(() => api.rename(item.id, title), 'Could not rename image'); });
+    refs['background-mode'].addEventListener('change', () => { const item = selected(); if (item) action(() => api.setImageBackground(item.id, refs['background-mode'].value), 'Could not change image background'); });
     refs['tags-form'].addEventListener('submit', (event) => { event.preventDefault(); const item = selected(); if (item) action(() => api.setTags(item.id, refs.tags.value.split(',').map((tag) => tag.trim()).filter(Boolean)), 'Could not save tags'); });
     refs['star-selected'].addEventListener('click', () => { const item = selected(); if (item) action(() => api.setStarred([item.id], !item.starred), 'Could not change star'); });
     refs['item-folder'].addEventListener('change', () => { const item = selected(); if (item && active(item)) action(() => api.moveItems([item.id], refs['item-folder'].value || null), 'Could not move image'); });

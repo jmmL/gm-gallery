@@ -22,6 +22,13 @@ function reducePresentation(state = INITIAL_PRESENTATION, action) {
     case 'rotate':
       if (!state.itemId) return state;
       return { ...state, rotation: normalizeRotation(state.rotation + 90), blank: false };
+    case 'refresh':
+      if (!state.itemId || state.itemId !== action.item.id) return state;
+      return {
+        ...state,
+        url: action.item.url,
+        rotation: normalizeRotation(action.item.rotation),
+      };
     case 'blank':
       return { ...state, blank: true };
     default:

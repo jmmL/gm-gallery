@@ -31,7 +31,7 @@ function payload() {
         width: 210, height: 193, rotation: 0, imageUrl: 'gm-image://images/map.png',
         thumbUrl: 'gm-image://thumbs/map.png', folderId: FOLDER_ID, folderPath: 'Campaign',
         starred: false, tags: ['night'], tagSuggestions: ['dungeon'], titleCandidates: [],
-        reviewState: 'needs-metadata', state: 'active', contentCoverage: 0.014,
+        reviewState: 'needs-metadata', state: 'active', contentCoverage: 0.014, backgroundMode: 'original',
       },
       {
         id: HELD_ID, title: 'Small ornament', source: 'Book.pdf', page: 3, imageNumber: 2,
@@ -70,6 +70,7 @@ function api(calls, catalogPayload = payload()) {
     moveItems: async (...args) => calls.push(['moveItems', ...args]),
     setStarred: async (...args) => calls.push(['setStarred', ...args]),
     setTags: async (...args) => calls.push(['setTags', ...args]),
+    setImageBackground: async (...args) => calls.push(['setImageBackground', ...args]),
     markReviewed: async (...args) => calls.push(['markReviewed', ...args]),
     removeItem: async (...args) => calls.push(['removeItem', ...args]),
     removeItems: async (...args) => calls.push(['removeItems', ...args]),
@@ -159,6 +160,34 @@ test('controller renders smart views, nested folders, and one-click stars', asyn
   window.window.document.querySelector('.card-star').click();
   await Promise.resolve();
   assert.deepEqual(calls.at(-1), ['setStarred', [ACTIVE_ID], true]);
+});
+
+test('inspector changes image background and renders transparent assets over a checkerboard', async () => {
+  const window = await dom();
+  const calls = [];
+  const catalogPayload = payload();
+  const client = api(calls, catalogPayload);
+  const document = window.window.document;
+  await createControllerApp({ document, api: client, confirm: () => true, prompt: () => null }).start();
+  document.querySelector('.image-card').click();
+  await Promise.resolve();
+
+  const background = document.querySelector('#background-mode');
+  assert.equal(background.value, 'original');
+  background.value = 'transparent';
+  background.dispatchEvent(new window.window.Event('change', { bubbles: true }));
+  await new Promise(setImmediate);
+  assert.deepEqual(calls.at(-1), ['setImageBackground', ACTIVE_ID, 'transparent']);
+
+  const updated = payload();
+  updated.items[0].backgroundMode = 'transparent';
+  updated.items[0].imageUrl = 'gm-image://images/map.png?background=transparent';
+  updated.items[0].thumbUrl = 'gm-image://thumbs/map.png?background=transparent';
+  client.listeners.catalog(updated);
+
+  assert.equal(document.querySelector('#selected-preview').classList.contains('transparent-background'), true);
+  assert.equal(document.querySelector('.card-image').classList.contains('transparent-background'), true);
+  assert.match(document.querySelector('#selected-image').src, /background=transparent/);
 });
 
 test('suggested tags stay distinct until explicitly accepted', async () => {

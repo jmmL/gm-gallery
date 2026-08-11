@@ -144,6 +144,16 @@ h1 { margin-bottom: 0; font: 26px/1.1 Georgia, serif; }
 .preview img { width: 100%; height: 100%; object-fit: contain; transition: transform .2s; }
 .preview-action { position: absolute; right: 8px; bottom: 8px; padding: 5px 8px; border: 1px solid rgba(255,255,255,.18); border-radius: 6px; color: white; background: rgba(0,0,0,.72); font-size: 11px; opacity: 0; transition: opacity .15s; }
 .preview:hover .preview-action { opacity: 1; }
+.card-image.transparent-background, .preview.transparent-background {
+  background-color: #d9d9d9;
+  background-image:
+    linear-gradient(45deg, #b8b8b8 25%, transparent 25%),
+    linear-gradient(-45deg, #b8b8b8 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #b8b8b8 75%),
+    linear-gradient(-45deg, transparent 75%, #b8b8b8 75%);
+  background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+  background-size: 18px 18px;
+}
 .rename-form { margin-top: 20px; }
 .rename-form label { display: block; margin-bottom: 7px; color: var(--muted); font-size: 11px; font-weight: 650; }
 .field-row { display: flex; gap: 7px; }

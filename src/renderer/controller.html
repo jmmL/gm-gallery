@@ -66,6 +66,8 @@
           <div class="inspector-heading"><p class="eyebrow" id="selection-kind">Now showing</p><button id="star-selected" class="star-control" type="button" aria-label="Star image">☆</button></div>
           <h2 id="selected-title"></h2>
           <button class="preview" id="selected-preview" type="button" title="Rotate clockwise"><img id="selected-image" alt=""><span class="preview-action">↻ Rotate</span></button>
+          <label class="field-label" for="background-mode">Image background</label>
+          <select id="background-mode" class="wide-select"><option value="original">Original</option><option value="transparent">Transparent (remove white)</option></select>
           <form id="rename-form" class="rename-form"><label for="rename">Searchable name</label><div class="field-row"><input id="rename" maxlength="200" autocomplete="off"><button class="button secondary" type="submit">Save</button></div></form>
           <div id="title-candidates" class="candidate-list"></div>
           <form id="tags-form" class="rename-form"><label for="tags">Tags</label><div id="tag-list" class="tag-list"></div><div class="field-row"><input id="tags" maxlength="1200" autocomplete="off" placeholder="map, night, dungeon"><button class="button secondary" type="submit">Save</button></div></form>

@@ -87,6 +87,33 @@ test('presentation rotation wraps and blanking preserves selection', () => {
   });
 });
 
+test('presentation refresh updates the current item without revealing a blank screen', () => {
+  const shown = reducePresentation(INITIAL_PRESENTATION, {
+    type: 'present',
+    item: { id: 'art-1', url: 'gm-image://images/art.png', rotation: 0 },
+  });
+  const blanked = reducePresentation(shown, { type: 'blank' });
+  const refreshed = reducePresentation(blanked, {
+    type: 'refresh',
+    item: {
+      id: 'art-1',
+      url: 'gm-image://images/art.png?background=transparent',
+      rotation: 90,
+    },
+  });
+
+  assert.deepEqual(refreshed, {
+    itemId: 'art-1',
+    url: 'gm-image://images/art.png?background=transparent',
+    rotation: 90,
+    blank: true,
+  });
+  assert.equal(reducePresentation(refreshed, {
+    type: 'refresh',
+    item: { id: 'art-2', url: 'gm-image://images/other.png', rotation: 0 },
+  }), refreshed);
+});
+
 test('search is accent-insensitive and covers title, source, and page', () => {
   const items = [
     { id: '1', title: 'Café Sorcerer', source: 'Monsters.pdf', page: 12 },

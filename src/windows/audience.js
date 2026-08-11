@@ -72,6 +72,15 @@ class AudienceWindow {
     this.sendState();
   }
 
+  refresh(item) {
+    const previous = this.state;
+    this.state = reducePresentation(this.state, {
+      type: 'refresh',
+      item: { id: item.id, url: item.imageUrl || item.url, rotation: item.rotation },
+    });
+    if (this.state !== previous) this.sendState();
+  }
+
   blank() {
     this.state = reducePresentation(this.state, { type: 'blank' });
     this.sendState();
