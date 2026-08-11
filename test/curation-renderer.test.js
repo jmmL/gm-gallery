@@ -73,6 +73,7 @@ function api(calls, catalogPayload = payload()) {
     markReviewed: async (...args) => calls.push(['markReviewed', ...args]),
     removeItem: async (...args) => calls.push(['removeItem', ...args]),
     removeItems: async (...args) => calls.push(['removeItems', ...args]),
+    combineItems: async (...args) => { calls.push(['combineItems', ...args]); return { ...catalogPayload, combinedId: null, combinationStatus: 'added' }; },
     keepHeld: async (...args) => calls.push(['keepHeld', ...args]),
     discardHeld: async (...args) => calls.push(['discardHeld', ...args]),
     clearLibrary: async (...args) => calls.push(['clearLibrary', ...args]),
@@ -124,6 +125,26 @@ test('batch removal confirms once and sends the ordered selection in one command
 
   assert.deepEqual(confirmations, ['Remove 2 selected images?']);
   assert.deepEqual(calls.at(-1), ['removeItems', [ACTIVE_ID, SECOND_ACTIVE_ID]]);
+});
+
+test('combine enables for two active images and sends them in selection order', async () => {
+  const window = await dom();
+  const calls = [];
+  const document = window.window.document;
+  await createControllerApp({ document, api: api(calls, payloadWithSecondActive()), confirm: () => true, prompt: () => null }).start();
+  const checkboxes = [...document.querySelectorAll('.card-select')];
+
+  assert.equal(document.querySelector('#batch-combine').disabled, true);
+  checkboxes[1].checked = true;
+  checkboxes[1].dispatchEvent(new window.window.Event('change', { bubbles: true }));
+  assert.equal(document.querySelector('#batch-combine').disabled, true);
+  checkboxes[0].checked = true;
+  checkboxes[0].dispatchEvent(new window.window.Event('change', { bubbles: true }));
+  assert.equal(document.querySelector('#batch-combine').disabled, false);
+  document.querySelector('#batch-combine').click();
+  await new Promise(setImmediate);
+
+  assert.deepEqual(calls.at(-1), ['combineItems', [SECOND_ACTIVE_ID, ACTIVE_ID]]);
 });
 
 test('controller renders smart views, nested folders, and one-click stars', async () => {

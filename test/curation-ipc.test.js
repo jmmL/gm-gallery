@@ -29,6 +29,7 @@ test('controller preload exposes the complete curation command surface', async (
   await api.setStarred([ITEM_ID], true);
   await api.removeItem(ITEM_ID, { mode: 'remove-only' });
   await api.removeItems([ITEM_ID, secondId]);
+  await api.combineItems([ITEM_ID, secondId]);
   await api.clearLibrary('CLEAR');
   await api.resetImportLearning();
 
@@ -37,9 +38,43 @@ test('controller preload exposes the complete curation command surface', async (
     ['catalog:set-starred', [ITEM_ID], true],
     ['catalog:remove', ITEM_ID, { mode: 'remove-only' }],
     ['catalog:remove-many', [ITEM_ID, secondId]],
+    ['catalog:combine', [ITEM_ID, secondId]],
     ['catalog:clear', 'CLEAR'],
     ['rules:reset'],
   ]);
+});
+
+test('combine IPC validates active ordered IDs and returns the combined item identifier', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'gm-gallery-combine-ipc-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const catalog = await Catalog.open(root);
+  const secondId = '123e4567-e89b-42d3-a456-426614174001';
+  const combinedId = '123e4567-e89b-42d3-a456-426614174002';
+  await catalog.add(item());
+  await catalog.add(item({ id: secondId, hash: 'b'.repeat(64), imageFile: `${secondId}.png`, thumbFile: `${secondId}.png` }));
+  const handlers = new Map();
+  const combinations = [];
+  registerIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    dialog: {}, controllerWindow: { webContents: { send() {} } },
+    audience: { present() {}, blank() {}, reopen() {} }, catalog,
+    ruleStore: await ImportRuleStore.open(root),
+    imageService: {
+      async combineManaged(ids) {
+        combinations.push(ids);
+        return { status: 'added', item: { id: combinedId } };
+      },
+    },
+    pdfImporter: {}, importQueue: { isBusy: () => false },
+    assetUrl: (kind, filename) => `gm-image://${kind}/${filename}`,
+  });
+
+  const result = await handlers.get('catalog:combine')({}, [secondId, ITEM_ID]);
+
+  assert.deepEqual(combinations, [[secondId, ITEM_ID]]);
+  assert.equal(result.combinedId, combinedId);
+  assert.equal(result.combinationStatus, 'added');
+  await assert.rejects(handlers.get('catalog:combine')({}, [ITEM_ID]), /two images/i);
 });
 
 test('batch-removal IPC validates all IDs, removes them, blanks once, and refreshes once', async (t) => {

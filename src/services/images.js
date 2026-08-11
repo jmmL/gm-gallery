@@ -196,7 +196,51 @@ class ImageService {
     return summary;
   }
 
-  async storeNormalized(normalized, meta) {
+  async combineManaged(ids) {
+    if (!Array.isArray(ids) || ids.length < 2) throw new TypeError('at least two images are required');
+    const items = ids.map((id) => this.catalog.find(id));
+    if (items.some((item) => item.state !== 'active')) throw new TypeError('only active images can be combined');
+    const images = [];
+    for (const item of items) {
+      const source = await readFile(this.catalog.assetPath('images', item.imageFile));
+      const { data, info } = await this.processor(source)
+        .rotate(item.rotation || 0)
+        .ensureAlpha()
+        .png()
+        .toBuffer({ resolveWithObject: true });
+      images.push({ data, width: info.width, height: info.height });
+    }
+    const width = images.reduce((sum, image) => sum + image.width, 0);
+    const height = Math.max(...images.map((image) => image.height));
+    let left = 0;
+    const composite = images.map((image) => {
+      const placement = { input: image.data, left, top: Math.floor((height - image.height) / 2) };
+      left += image.width;
+      return placement;
+    });
+    const combined = await this.processor({
+      create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    }).composite(composite).png().toBuffer();
+    const commonFolderId = items.every((item) => item.folderId === items[0].folderId)
+      ? items[0].folderId : null;
+    return this.storeNormalized(combined, {
+      kind: 'combined',
+      source: `Combined from ${items.length} images`,
+      page: 0,
+      imageNumber: 0,
+      title: `${items[0].title.slice(0, 189)} — combined`,
+      titleOrigin: 'manual',
+      titleConfidence: 1,
+      titleCandidates: [],
+      tags: items.flatMap((item) => item.tags || []),
+      tagSuggestions: [],
+      reviewState: 'reviewed',
+      folderId: commonFolderId,
+      importBatchId: null,
+    }, { skipRules: true });
+  }
+
+  async storeNormalized(normalized, meta, options = {}) {
     const hash = createHash('sha256').update(normalized).digest('hex');
     if (this.catalog.hasHash(hash)) return { status: 'duplicate' };
     const imageMetadata = await this.processor(normalized).metadata();
@@ -213,7 +257,7 @@ class ImageService {
       contentCoverage: coverage,
       pdfPlacement: placement,
     };
-    const matchedRule = this.ruleStore ? await this.ruleStore.match(candidate) : null;
+    const matchedRule = !options.skipRules && this.ruleStore ? await this.ruleStore.match(candidate) : null;
     const id = randomUUID();
     const filename = `${id}.png`;
     const imagePath = this.catalog.assetPath('images', filename);

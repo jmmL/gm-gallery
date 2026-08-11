@@ -32,7 +32,7 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
 
   function getRefs() {
     for (const id of [
-      'add-images', 'batch-actions', 'batch-add-tags', 'batch-count', 'batch-folder', 'batch-move',
+      'add-images', 'batch-actions', 'batch-add-tags', 'batch-combine', 'batch-count', 'batch-folder', 'batch-move',
       'batch-clear', 'batch-remove', 'batch-reviewed', 'batch-select-all', 'batch-star', 'batch-tags', 'batch-unstar', 'blank',
       'cancel-clear', 'cancel-remove', 'clear-confirmation', 'clear-counts', 'clear-library',
       'clear-sheet', 'close-settings', 'confirm-clear', 'count', 'delete', 'delete-folder',
@@ -203,6 +203,8 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
     for (const id of [...state.marked]) if (!state.items.some((item) => item.id === id)) state.marked.delete(id);
     refs['batch-actions'].hidden = state.marked.size === 0;
     refs['batch-count'].textContent = `${state.marked.size} selected`;
+    const markedItems = [...state.marked].map((id) => state.items.find((item) => item.id === id)).filter(Boolean);
+    refs['batch-combine'].disabled = state.importing || markedItems.length < 2 || markedItems.some((item) => !active(item));
   }
 
   function renderGallery() {
@@ -404,6 +406,15 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
     refs['batch-unstar'].addEventListener('click', () => action(() => api.setStarred([...state.marked], false), 'Could not unstar images'));
     refs['batch-reviewed'].addEventListener('click', () => action(() => api.markReviewed([...state.marked]), 'Could not mark images reviewed'));
     refs['batch-add-tags'].addEventListener('click', async () => { const tags = refs['batch-tags'].value.split(',').map((tag) => tag.trim()).filter(Boolean); for (const id of state.marked) { const item = state.items.find((value) => value.id === id); await action(() => api.setTags(id, [...(item.tags || []), ...tags]), 'Could not add tags'); } });
+    refs['batch-combine'].addEventListener('click', async () => {
+      const ids = [...state.marked];
+      const result = await action(() => api.combineItems(ids), 'Could not combine images');
+      if (result === null) return;
+      state.marked.clear();
+      state.selectedId = result.combinedId || null;
+      renderAll();
+      showStatus(result.combinationStatus === 'duplicate' ? 'That combined image already exists.' : `Combined ${ids.length} images.`);
+    });
     refs['batch-remove'].addEventListener('click', async () => {
       const ids = [...state.marked];
       if (!confirm(`Remove ${ids.length} selected images?`)) return;

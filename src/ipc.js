@@ -193,6 +193,20 @@ function registerIpc({
     return changed();
   });
 
+  ipcMain.handle('catalog:combine', async (_event, ids) => {
+    requireIdle();
+    const validIds = validateIds(ids);
+    if (validIds.length < 2) throw new TypeError('at least two images are required');
+    const items = validIds.map((id) => catalog.find(id));
+    if (items.some((item) => item.state !== 'active')) throw new TypeError('only active images can be combined');
+    const result = await imageService.combineManaged(validIds);
+    return {
+      ...changed(),
+      combinedId: result.item?.id || null,
+      combinationStatus: result.status,
+    };
+  });
+
   ipcMain.handle('catalog:clear', async (_event, confirmation) => {
     requireIdle();
     if (confirmation !== 'CLEAR') throw new TypeError('Type CLEAR to confirm.');

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdtemp, mkdir, rm, writeFile } = require('node:fs/promises');
+const { mkdtemp, mkdir, readFile, rm, writeFile } = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const sharp = require('sharp');
@@ -157,6 +157,100 @@ test('ImageService sends empty-rule matches to Held from Imports', async (t) => 
   assert.equal(result.rule.id, rule.id);
   assert.equal(catalog.list()[0].contentCoverage, 0);
   assert.equal(catalog.list()[0].heldByRuleId, rule.id);
+});
+
+test('ImageService combines rotated managed images left to right and preserves originals', async (t) => {
+  const root = await tempRoot(t);
+  const catalog = await Catalog.open(root);
+  const folder = await catalog.createFolder('Page spreads');
+  const service = new ImageService(catalog, sharp);
+  const leftId = '123e4567-e89b-42d3-a456-426614174020';
+  const rightId = '123e4567-e89b-42d3-a456-426614174021';
+  const left = await sharp({ create: { width: 2, height: 1, channels: 4, background: '#ff0000' } }).png().toBuffer();
+  const right = await sharp({ create: { width: 1, height: 2, channels: 4, background: '#0000ff' } }).png().toBuffer();
+  for (const current of [
+    { id: leftId, title: 'Left', image: left, width: 2, height: 1, rotation: 0, hash: 'd'.repeat(64), tags: ['Map', 'Night'] },
+    { id: rightId, title: 'Right', image: right, width: 1, height: 2, rotation: 90, hash: 'e'.repeat(64), tags: ['night', 'Dungeon'] },
+  ]) {
+    const filename = `${current.id}.png`;
+    await writeFile(catalog.assetPath('images', filename), current.image);
+    await writeFile(catalog.assetPath('thumbs', filename), current.image);
+    await catalog.add({
+      id: current.id, title: current.title, source: 'Book.pdf', sourceKind: 'pdf', page: 4, imageNumber: 1,
+      imageFile: filename, thumbFile: filename, width: current.width, height: current.height,
+      hash: current.hash, mime: 'image/png', rotation: current.rotation, createdAt: '2026-08-11T12:00:00.000Z',
+      folderId: folder.id, tags: current.tags, titleOrigin: 'manual', reviewState: 'reviewed', state: 'active',
+    });
+  }
+
+  const result = await service.combineManaged([leftId, rightId]);
+  const items = catalog.list();
+  const combined = items.find(({ id }) => id === result.item.id);
+  const { data, info } = await sharp(await readFile(catalog.assetPath('images', combined.imageFile)))
+    .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+
+  assert.equal(result.status, 'added');
+  assert.equal(items.length, 3);
+  assert.ok(items.some(({ id }) => id === leftId));
+  assert.ok(items.some(({ id }) => id === rightId));
+  assert.deepEqual({ width: info.width, height: info.height }, { width: 4, height: 1 });
+  assert.deepEqual([...data], [
+    255, 0, 0, 255, 255, 0, 0, 255,
+    0, 0, 255, 255, 0, 0, 255, 255,
+  ]);
+  assert.equal(combined.title, 'Left — combined');
+  assert.equal(combined.source, 'Combined from 2 images');
+  assert.equal(combined.folderId, folder.id);
+  assert.deepEqual(combined.tags, ['Map', 'Night', 'Dungeon']);
+  assert.equal(combined.rotation, 0);
+
+  const duplicate = await service.combineManaged([leftId, rightId]);
+  assert.equal(duplicate.status, 'duplicate');
+  assert.equal(catalog.list().length, 3);
+
+  const otherFolder = await catalog.createFolder('Other folder');
+  const otherId = '123e4567-e89b-42d3-a456-426614174024';
+  const otherImage = await sharp({ create: { width: 1, height: 1, channels: 4, background: '#00ff00' } }).png().toBuffer();
+  await writeFile(catalog.assetPath('images', `${otherId}.png`), otherImage);
+  await writeFile(catalog.assetPath('thumbs', `${otherId}.png`), otherImage);
+  await catalog.add({
+    id: otherId, title: 'Other', source: 'Other.pdf', page: 1, imageNumber: 1,
+    imageFile: `${otherId}.png`, thumbFile: `${otherId}.png`, width: 1, height: 1,
+    hash: '1'.repeat(64), mime: 'image/png', rotation: 0, createdAt: '2026-08-11T12:00:00.000Z',
+    folderId: otherFolder.id, titleOrigin: 'manual', reviewState: 'reviewed', state: 'active',
+  });
+  const mixedFolderResult = await service.combineManaged([leftId, otherId]);
+  assert.equal(mixedFolderResult.item.folderId, null);
+});
+
+test('ImageService rejects held combination inputs without changing managed content', async (t) => {
+  const root = await tempRoot(t);
+  const catalog = await Catalog.open(root);
+  const service = new ImageService(catalog, sharp);
+  const activeId = '123e4567-e89b-42d3-a456-426614174022';
+  const heldId = '123e4567-e89b-42d3-a456-426614174023';
+  const image = await sharp({ create: { width: 2, height: 2, channels: 4, background: '#ffffff' } }).png().toBuffer();
+  for (const [id, state, hash] of [[activeId, 'active', 'f'.repeat(64)], [heldId, 'held', '0'.repeat(64)]]) {
+    const filename = `${id}.png`;
+    await writeFile(catalog.assetPath('images', filename), image);
+    await writeFile(catalog.assetPath('thumbs', filename), image);
+    await catalog.add({
+      id, title: state, source: 'Book.pdf', page: 2, imageNumber: 1, imageFile: filename, thumbFile: filename,
+      width: 2, height: 2, hash, mime: 'image/png', rotation: 0, createdAt: '2026-08-11T12:00:00.000Z', state,
+    });
+  }
+
+  await assert.rejects(service.combineManaged([activeId, heldId]), /active images/i);
+  assert.equal(catalog.list().length, 2);
+
+  const missingId = '123e4567-e89b-42d3-a456-426614174025';
+  await catalog.add({
+    id: missingId, title: 'Missing', source: 'Book.pdf', page: 2, imageNumber: 2,
+    imageFile: `${missingId}.png`, thumbFile: `${missingId}.png`, width: 2, height: 2,
+    hash: '2'.repeat(64), mime: 'image/png', rotation: 0, createdAt: '2026-08-11T12:00:00.000Z', state: 'active',
+  });
+  await assert.rejects(service.combineManaged([activeId, missingId]), /ENOENT/);
+  assert.equal(catalog.list().length, 3);
 });
 
 test('ImageService preserves confirmed PDF context as searchable tags', async (t) => {
