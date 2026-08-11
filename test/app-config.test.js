@@ -7,6 +7,7 @@ const {
   buildAssetUrl,
   controllerWindowOptions,
   resolveAssetRequest,
+  resolveAssetRequestDetails,
 } = require('../src/app-config');
 const { buildIcns } = require('../scripts/make-icon');
 
@@ -34,6 +35,28 @@ test('managed asset URLs round-trip without permitting traversal', () => {
   );
   assert.throws(() => resolveAssetRequest('gm-image://images/..%2Fsecret', catalog), /asset/i);
   assert.throws(() => resolveAssetRequest('gm-image://other/map.png', catalog), /asset/i);
+});
+
+test('managed asset URLs validate transparent background requests', () => {
+  const catalog = {
+    assetPath: (kind, filename) => path.join('/library', kind, filename),
+  };
+  assert.equal(
+    buildAssetUrl('images', 'peryton.png', { backgroundMode: 'transparent' }),
+    'gm-image://images/peryton.png?background=transparent',
+  );
+  assert.deepEqual(
+    resolveAssetRequestDetails('gm-image://thumbs/peryton.png?background=transparent', catalog),
+    { filePath: path.join('/library', 'thumbs', 'peryton.png'), backgroundMode: 'transparent' },
+  );
+  assert.deepEqual(
+    resolveAssetRequestDetails('gm-image://images/peryton.png', catalog),
+    { filePath: path.join('/library', 'images', 'peryton.png'), backgroundMode: 'original' },
+  );
+  assert.throws(
+    () => resolveAssetRequestDetails('gm-image://images/peryton.png?background=sepia', catalog),
+    /background/i,
+  );
 });
 
 test('package configuration produces only an unsigned Apple Silicon DMG', () => {

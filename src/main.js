@@ -1,4 +1,3 @@
-const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const {
   app,
@@ -8,9 +7,10 @@ const {
   protocol,
   screen,
 } = require('electron');
-const { buildAssetUrl, controllerWindowOptions, resolveAssetRequest } = require('./app-config');
+const { buildAssetUrl, controllerWindowOptions } = require('./app-config');
 const { wireControllerClose } = require('./app-lifecycle');
 const { registerIpc } = require('./ipc');
+const { readManagedAsset } = require('./services/assets');
 const { Catalog } = require('./services/catalog');
 const { ImageService } = require('./services/images');
 const { ImportQueue } = require('./services/import-queue');
@@ -29,8 +29,7 @@ let audience = null;
 async function registerAssetProtocol(catalog) {
   protocol.handle('gm-image', async (request) => {
     try {
-      const filePath = resolveAssetRequest(request.url, catalog);
-      const bytes = await readFile(filePath);
+      const bytes = await readManagedAsset(request.url, catalog);
       return new Response(bytes, { headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=3600' } });
     } catch {
       return new Response('Not found', { status: 404 });

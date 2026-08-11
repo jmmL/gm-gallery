@@ -26,17 +26,36 @@ function validateAssetParts(kind, filename) {
   }
 }
 
-function buildAssetUrl(kind, filename) {
-  validateAssetParts(kind, filename);
-  return `gm-image://${kind}/${encodeURIComponent(filename)}`;
+function validateBackgroundMode(value) {
+  const mode = value ?? 'original';
+  if (!['original', 'transparent'].includes(mode)) throw new TypeError('invalid image background mode');
+  return mode;
 }
 
-function resolveAssetRequest(requestUrl, catalog) {
+function buildAssetUrl(kind, filename, { backgroundMode = 'original' } = {}) {
+  validateAssetParts(kind, filename);
+  const base = `gm-image://${kind}/${encodeURIComponent(filename)}`;
+  return validateBackgroundMode(backgroundMode) === 'transparent' ? `${base}?background=transparent` : base;
+}
+
+function resolveAssetRequestDetails(requestUrl, catalog) {
   const url = new URL(requestUrl);
   const kind = url.hostname;
   const filename = decodeURIComponent(url.pathname.replace(/^\//, ''));
   validateAssetParts(kind, filename);
-  return catalog.assetPath(kind, filename);
+  const backgroundMode = validateBackgroundMode(url.searchParams.get('background') || 'original');
+  return { filePath: catalog.assetPath(kind, filename), backgroundMode };
 }
 
-module.exports = { buildAssetUrl, controllerWindowOptions, resolveAssetRequest, validateAssetParts };
+function resolveAssetRequest(requestUrl, catalog) {
+  return resolveAssetRequestDetails(requestUrl, catalog).filePath;
+}
+
+module.exports = {
+  buildAssetUrl,
+  controllerWindowOptions,
+  resolveAssetRequest,
+  resolveAssetRequestDetails,
+  validateAssetParts,
+  validateBackgroundMode,
+};

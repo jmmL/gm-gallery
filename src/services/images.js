@@ -99,6 +99,56 @@ async function contentCoverage(image, processor = sharp) {
   return meaningful / pixels;
 }
 
+function isEdgeBackgroundPixel(data, offset) {
+  if (data[offset + 3] <= 16) return true;
+  const minimum = Math.min(data[offset], data[offset + 1], data[offset + 2]);
+  const maximum = Math.max(data[offset], data[offset + 1], data[offset + 2]);
+  return minimum >= 235 && maximum - minimum <= 20;
+}
+
+async function removeEdgeConnectedWhite(image, processor = sharp) {
+  const { data, info } = await processor(image)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { width, height } = info;
+  const pixelCount = width * height;
+  const visited = new Uint8Array(pixelCount);
+  const queue = new Uint32Array(pixelCount);
+  let head = 0;
+  let tail = 0;
+
+  const enqueue = (index) => {
+    if (visited[index] || !isEdgeBackgroundPixel(data, index * 4)) return;
+    visited[index] = 1;
+    queue[tail] = index;
+    tail += 1;
+  };
+
+  for (let x = 0; x < width; x += 1) {
+    enqueue(x);
+    enqueue((height - 1) * width + x);
+  }
+  for (let y = 1; y < height - 1; y += 1) {
+    enqueue(y * width);
+    enqueue(y * width + width - 1);
+  }
+
+  while (head < tail) {
+    const index = queue[head];
+    head += 1;
+    data[index * 4 + 3] = 0;
+    const x = index % width;
+    const y = Math.floor(index / width);
+    if (x > 0) enqueue(index - 1);
+    if (x + 1 < width) enqueue(index + 1);
+    if (y > 0) enqueue(index - width);
+    if (y + 1 < height) enqueue(index + width);
+  }
+
+  return processor(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
+}
+
 function pdfPlacement(meta) {
   if (!meta.bounds || !meta.pageDimensions) return null;
   return {
@@ -331,5 +381,6 @@ module.exports = {
   isDecorative,
   isTooTiny,
   perceptualHash,
+  removeEdgeConnectedWhite,
   unpackOneBit,
 };
