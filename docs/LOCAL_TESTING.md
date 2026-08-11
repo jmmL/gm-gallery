@@ -55,6 +55,17 @@ npm start
 - Confirm each saved source rotation was applied to the combined pixels, the combined image is editable and presentable, and every original remains in the library.
 - Select two disposable images, click **Remove**, verify the confirmation contains the exact count, and confirm their managed copies disappear while their source files remain untouched.
 
+## Transparent image background check
+
+- Add a disposable image with a white or near-white backdrop connected to its edges and at least one enclosed white detail inside a dark subject.
+- Select the image and choose **Image background → Transparent (remove white)**.
+- Confirm the thumbnail and inspector preview show a checkerboard through the former edge background while the enclosed white detail remains opaque.
+- Confirm the audience rehearsal window remains a clean black canvas and its black background shows through the transparent pixels.
+- Press `R` and confirm rotation still works, then press `B` and change the background mode while blanked. Confirm the rehearsal window stays blank until the image is presented again.
+- Select **Original** and confirm the white backdrop returns without reimporting the image.
+- Set the image back to **Transparent**, quit, and relaunch. Confirm the choice persists.
+- Combine the transparent item with another disposable image and confirm the new combined image contains transparent pixels while both originals remain unchanged.
+
 ## HDMI TV check
 
 1. Connect the TV by HDMI.
