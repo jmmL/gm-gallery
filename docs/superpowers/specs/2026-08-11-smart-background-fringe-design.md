@@ -11,7 +11,7 @@ The real managed Peryton demonstrates the failure. After the current transform, 
 Keep the existing non-destructive **Transparent (remove white)** mode and improve its transform in two stages:
 
 1. Find confident white background connected to the outer image edge. Use eight-direction connectivity so diagonal white background is not stranded.
-2. Starting from that confirmed transparent background, inspect only the first three pixels of the remaining silhouette. Remove the contribution of a white matte using colour-to-alpha conversion. Dark pixels remain almost unchanged; white-blended edge pixels become partially or fully transparent and have their RGB colour decontaminated so they do not glow on black.
+2. Starting from that confirmed transparent background, inspect only the first three pixels of the remaining silhouette. Remove the contribution of a white matte using colour-to-alpha conversion. Pixels with less than 25% white contribution remain unchanged and stop further propagation, so the pass cannot cross a dark outline to reach enclosed pale details. White-blended edge pixels become partially or fully transparent and have their RGB colour decontaminated so they do not glow on black.
 
 The fringe pass is spatially bounded rather than driven by a broadly lowered white threshold. Enclosed white details more than three pixels from the confirmed background remain opaque. The managed original and source PDF or image remain unchanged.
 

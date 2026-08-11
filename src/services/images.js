@@ -118,6 +118,17 @@ async function removeEdgeConnectedWhite(image, processor = sharp) {
   let head = 0;
   let tail = 0;
 
+  const forEachNeighbour = (index, callback) => {
+    const x = index % width;
+    const y = Math.floor(index / width);
+    for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        if ((!dx && !dy) || x + dx < 0 || y + dy < 0 || x + dx >= width || y + dy >= height) continue;
+        callback((y + dy) * width + x + dx);
+      }
+    }
+  };
+
   const enqueue = (index) => {
     if (visited[index] || !isEdgeBackgroundPixel(data, index * 4)) return;
     visited[index] = 1;
@@ -138,12 +149,46 @@ async function removeEdgeConnectedWhite(image, processor = sharp) {
     const index = queue[head];
     head += 1;
     data[index * 4 + 3] = 0;
-    const x = index % width;
-    const y = Math.floor(index / width);
-    if (x > 0) enqueue(index - 1);
-    if (x + 1 < width) enqueue(index + 1);
-    if (y > 0) enqueue(index - width);
-    if (y + 1 < height) enqueue(index + width);
+    forEachNeighbour(index, enqueue);
+  }
+
+  const backgroundCount = tail;
+  const fringeDistance = new Uint8Array(pixelCount);
+  const enqueueFringe = (index, distance) => {
+    if (visited[index] || fringeDistance[index]) return;
+    fringeDistance[index] = distance;
+    queue[tail] = index;
+    tail += 1;
+  };
+  for (let index = 0; index < backgroundCount; index += 1) {
+    forEachNeighbour(queue[index], (neighbour) => enqueueFringe(neighbour, 1));
+  }
+
+  head = backgroundCount;
+  while (head < tail) {
+    const index = queue[head];
+    head += 1;
+    const distance = fringeDistance[index];
+    const offset = index * 4;
+    const minimum = Math.min(data[offset], data[offset + 1], data[offset + 2]);
+    if (minimum < 64) continue;
+
+    const matteAlpha = 1 - minimum / 255;
+    if (matteAlpha <= 0) {
+      data.fill(0, offset, offset + 4);
+    } else {
+      const whiteContribution = 255 * (1 - matteAlpha);
+      for (let channel = 0; channel < 3; channel += 1) {
+        data[offset + channel] = Math.max(0, Math.min(255, Math.round(
+          (data[offset + channel] - whiteContribution) / matteAlpha,
+        )));
+      }
+      data[offset + 3] = Math.round(data[offset + 3] * matteAlpha);
+    }
+
+    if (distance < 3) {
+      forEachNeighbour(index, (neighbour) => enqueueFringe(neighbour, distance + 1));
+    }
   }
 
   return processor(data, { raw: { width, height, channels: 4 } }).png().toBuffer();

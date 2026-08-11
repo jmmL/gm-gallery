@@ -49,6 +49,33 @@ test('existing transparent pixels remain background and connect adjacent white p
   assert.equal(data[(1 * 3 + 1) * 4 + 3], 0);
 });
 
+test('white-matte fringe becomes decontaminated transparency without erasing enclosed white detail', async () => {
+  const width = 13;
+  const height = 13;
+  const pixels = Buffer.alloc(width * height * 4);
+  for (let index = 0; index < width * height; index += 1) {
+    pixels.set([250, 250, 250, 255], index * 4);
+  }
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const rim = x === 1 || y === 1 || x === width - 2 || y === height - 2;
+      pixels.set(rim ? [200, 200, 200, 255] : [15, 20, 25, 255], (y * width + x) * 4);
+    }
+  }
+  pixels.set([255, 255, 255, 255], (6 * width + 6) * 4);
+
+  const output = await removeEdgeConnectedWhite(await rgbaPng(width, height, pixels));
+  const { data } = await rgbaPixels(output);
+  const rimOffset = (1 * width + 6) * 4;
+  const darkOffset = (2 * width + 6) * 4;
+  const centreOffset = (6 * width + 6) * 4;
+
+  assert.deepEqual([...data.subarray(rimOffset, rimOffset + 3)], [0, 0, 0]);
+  assert.ok(data[rimOffset + 3] >= 40 && data[rimOffset + 3] <= 70);
+  assert.ok(data[darkOffset + 3] >= 230);
+  assert.equal(data[centreOffset + 3], 255);
+});
+
 test('managed asset delivery transforms only transparent background requests', async () => {
   const input = await rgbaPng(2, 1, [
     255, 255, 255, 255,

@@ -76,7 +76,7 @@ In `removeEdgeConnectedWhite`:
 2. Retain the flood-fill `visited` array as the confirmed background mask.
 3. Add `fringeDistance = new Uint8Array(pixelCount)` and enqueue each non-background neighbour of the confirmed mask at distance 1.
 4. Breadth-first traverse only distances 1 through 3.
-5. For each fringe pixel, let `matteAlpha = 1 - min(r, g, b) / 255`. Set its output alpha to `round(originalAlpha * matteAlpha)`. Recover each RGB channel with `round((channel - 255 * (1 - matteAlpha)) / matteAlpha)`, clamped to 0–255. If `matteAlpha` is zero, clear RGBA.
+5. For each fringe pixel whose minimum RGB channel is at least 64, let `matteAlpha = 1 - min(r, g, b) / 255`. Set its output alpha to `round(originalAlpha * matteAlpha)`. Recover each RGB channel with `round((channel - 255 * (1 - matteAlpha)) / matteAlpha)`, clamped to 0–255. If `matteAlpha` is zero, clear RGBA. A pixel below the 64 threshold remains unchanged and does not enqueue a deeper fringe layer.
 
 Use the existing fixed-size `Uint32Array` queue: background and fringe pixels are disjoint and each is enqueued once, so the total never exceeds `pixelCount`.
 
