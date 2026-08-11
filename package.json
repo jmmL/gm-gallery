@@ -1,6 +1,6 @@
 {
   "name": "gm-gallery",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "files": [
     "src/**/*",
@@ -61,7 +61,12 @@
       "identity": null,
       "hardenedRuntime": false,
       "target": [
-        { "target": "dmg", "arch": ["arm64"] }
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
       ]
     },
     "artifactName": "GM-Gallery-${version}-${arch}.${ext}"

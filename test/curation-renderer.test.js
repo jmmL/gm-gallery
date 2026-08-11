@@ -7,6 +7,7 @@ const { createControllerApp } = require('../src/renderer/controller');
 
 const ACTIVE_ID = '123e4567-e89b-42d3-a456-426614174000';
 const HELD_ID = '123e4567-e89b-42d3-a456-426614174001';
+const SECOND_ACTIVE_ID = '123e4567-e89b-42d3-a456-426614174002';
 const FOLDER_ID = '123e4567-e89b-42d3-a456-426614174010';
 
 async function dom() {
@@ -30,7 +31,7 @@ function payload() {
         width: 210, height: 193, rotation: 0, imageUrl: 'gm-image://images/map.png',
         thumbUrl: 'gm-image://thumbs/map.png', folderId: FOLDER_ID, folderPath: 'Campaign',
         starred: false, tags: ['night'], tagSuggestions: ['dungeon'], titleCandidates: [],
-        reviewState: 'needs-metadata', state: 'active',
+        reviewState: 'needs-metadata', state: 'active', contentCoverage: 0.014,
       },
       {
         id: HELD_ID, title: 'Small ornament', source: 'Book.pdf', page: 3, imageNumber: 2,
@@ -43,11 +44,24 @@ function payload() {
   };
 }
 
-function api(calls) {
+function payloadWithSecondActive() {
+  const value = payload();
+  value.items.splice(1, 0, {
+    id: SECOND_ACTIVE_ID, title: 'Sun Map', source: 'Book.pdf', page: 4, imageNumber: 2,
+    width: 240, height: 180, rotation: 0, imageUrl: 'gm-image://images/sun.png',
+    thumbUrl: 'gm-image://thumbs/sun.png', folderId: FOLDER_ID, folderPath: 'Campaign',
+    starred: false, tags: ['day'], tagSuggestions: [], titleCandidates: [],
+    reviewState: 'reviewed', state: 'active',
+  });
+  value.counts = { images: 3, active: 2, held: 1, folders: 1 };
+  return value;
+}
+
+function api(calls, catalogPayload = payload()) {
   const listeners = {};
   return {
     listeners,
-    getCatalog: async () => payload(),
+    getCatalog: async () => catalogPayload,
     onCatalog: (callback) => { listeners.catalog = callback; return () => {}; },
     onImportProgress: () => () => {}, onNotice: () => () => {},
     present: async (id) => calls.push(['present', id]), rotate: async () => {}, blank: async () => {},
@@ -58,6 +72,8 @@ function api(calls) {
     setTags: async (...args) => calls.push(['setTags', ...args]),
     markReviewed: async (...args) => calls.push(['markReviewed', ...args]),
     removeItem: async (...args) => calls.push(['removeItem', ...args]),
+    removeItems: async (...args) => calls.push(['removeItems', ...args]),
+    combineItems: async (...args) => { calls.push(['combineItems', ...args]); return { ...catalogPayload, combinedId: null, combinationStatus: 'added' }; },
     keepHeld: async (...args) => calls.push(['keepHeld', ...args]),
     discardHeld: async (...args) => calls.push(['discardHeld', ...args]),
     clearLibrary: async (...args) => calls.push(['clearLibrary', ...args]),
@@ -66,6 +82,70 @@ function api(calls) {
     resetImportLearning: async () => calls.push(['resetImportLearning']),
   };
 }
+
+test('multi-selection shows its order and can select all or clear', async () => {
+  const window = await dom();
+  const calls = [];
+  const document = window.window.document;
+  await createControllerApp({ document, api: api(calls, payloadWithSecondActive()), confirm: () => true, prompt: () => null }).start();
+
+  const checkboxes = [...document.querySelectorAll('.card-select')];
+  checkboxes[1].checked = true;
+  checkboxes[1].dispatchEvent(new window.window.Event('change', { bubbles: true }));
+  checkboxes[0].checked = true;
+  checkboxes[0].dispatchEvent(new window.window.Event('change', { bubbles: true }));
+
+  assert.deepEqual([...document.querySelectorAll('.selection-order')].map((node) => node.textContent), ['2', '1']);
+  document.querySelector('#batch-clear').click();
+  assert.equal(document.querySelector('#batch-actions').hidden, true);
+
+  document.querySelector('#batch-select-all').click();
+  assert.equal(document.querySelector('#batch-count').textContent, '2 selected');
+});
+
+test('batch removal confirms once and sends the ordered selection in one command', async () => {
+  const window = await dom();
+  const calls = [];
+  const confirmations = [];
+  const document = window.window.document;
+  await createControllerApp({
+    document,
+    api: api(calls, payloadWithSecondActive()),
+    confirm: (message) => { confirmations.push(message); return true; },
+    prompt: () => null,
+  }).start();
+
+  const checkboxes = [...document.querySelectorAll('.card-select')];
+  for (const checkbox of checkboxes) {
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new window.window.Event('change', { bubbles: true }));
+  }
+  document.querySelector('#batch-remove').click();
+  await new Promise(setImmediate);
+
+  assert.deepEqual(confirmations, ['Remove 2 selected images?']);
+  assert.deepEqual(calls.at(-1), ['removeItems', [ACTIVE_ID, SECOND_ACTIVE_ID]]);
+});
+
+test('combine enables for two active images and sends them in selection order', async () => {
+  const window = await dom();
+  const calls = [];
+  const document = window.window.document;
+  await createControllerApp({ document, api: api(calls, payloadWithSecondActive()), confirm: () => true, prompt: () => null }).start();
+  const checkboxes = [...document.querySelectorAll('.card-select')];
+
+  assert.equal(document.querySelector('#batch-combine').disabled, true);
+  checkboxes[1].checked = true;
+  checkboxes[1].dispatchEvent(new window.window.Event('change', { bubbles: true }));
+  assert.equal(document.querySelector('#batch-combine').disabled, true);
+  checkboxes[0].checked = true;
+  checkboxes[0].dispatchEvent(new window.window.Event('change', { bubbles: true }));
+  assert.equal(document.querySelector('#batch-combine').disabled, false);
+  document.querySelector('#batch-combine').click();
+  await new Promise(setImmediate);
+
+  assert.deepEqual(calls.at(-1), ['combineItems', [SECOND_ACTIVE_ID, ACTIVE_ID]]);
+});
 
 test('controller renders smart views, nested folders, and one-click stars', async () => {
   const window = await dom();
@@ -134,6 +214,38 @@ test('individual removal defaults to no learning and offers explicit size learni
   assert.deepEqual(calls.at(-1), ['removeItem', ACTIVE_ID, {
     mode: 'remove-and-learn', ruleType: 'size', scope: { type: 'global' },
     parameters: { maxShortEdge: 180, maxArea: 36_000 },
+  }]);
+
+  window.window.document.querySelector('#delete').click();
+  assert.equal(window.window.document.querySelector('#learn-coverage').value, '1.4');
+  window.window.document.querySelector('#learn-coverage').value = '2';
+  window.window.document.querySelector('#remove-learn-empty').click();
+  await Promise.resolve();
+  assert.deepEqual(calls.at(-1), ['removeItem', ACTIVE_ID, {
+    mode: 'remove-and-learn', ruleType: 'empty', scope: { type: 'global' },
+    parameters: { maxContentCoverage: 0.02 },
+  }]);
+});
+
+test('empty-image import rules expose an editable meaningful-content percentage', async () => {
+  const window = await dom();
+  const calls = [];
+  const catalogPayload = payload();
+  catalogPayload.rules.push({
+    id: '00000000-0000-4000-8000-000000000129', name: 'Empty images up to 2% content', type: 'empty',
+    system: false, enabled: true, matchCount: 2, scope: { type: 'global' }, kinds: ['pdf'],
+    parameters: { maxContentCoverage: 0.02 }, exceptions: [], createdAt: '2026-08-11',
+  });
+  await createControllerApp({
+    document: window.window.document,
+    api: api(calls, catalogPayload), confirm: () => true, prompt: () => '2.5',
+  }).start();
+
+  window.window.document.querySelectorAll('.rule-edit')[1].click();
+  await Promise.resolve();
+
+  assert.deepEqual(calls.at(-1), ['updateRule', '00000000-0000-4000-8000-000000000129', {
+    parameters: { maxContentCoverage: 0.025 },
   }]);
 });
 

@@ -32,16 +32,16 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
 
   function getRefs() {
     for (const id of [
-      'add-images', 'batch-actions', 'batch-add-tags', 'batch-count', 'batch-folder', 'batch-move',
-      'batch-remove', 'batch-reviewed', 'batch-star', 'batch-tags', 'batch-unstar', 'blank',
+      'add-images', 'batch-actions', 'batch-add-tags', 'batch-combine', 'batch-count', 'batch-folder', 'batch-move',
+      'batch-clear', 'batch-remove', 'batch-reviewed', 'batch-select-all', 'batch-star', 'batch-tags', 'batch-unstar', 'blank',
       'cancel-clear', 'cancel-remove', 'clear-confirmation', 'clear-counts', 'clear-library',
       'clear-sheet', 'close-settings', 'confirm-clear', 'count', 'delete', 'delete-folder',
       'discard-held', 'empty-state', 'folder-parent', 'folder-tools', 'folder-tree', 'gallery',
       'held-actions', 'import-pdf', 'inspector-content', 'inspector-empty', 'item-folder',
-      'keep-held', 'learn-area', 'learn-aspect', 'learn-distance', 'learn-scope', 'learn-short-edge',
+      'keep-held', 'learn-area', 'learn-aspect', 'learn-coverage', 'learn-distance', 'learn-scope', 'learn-short-edge',
       'library-counts', 'library-heading', 'library-settings',
       'manage-rules', 'mark-reviewed', 'metadata', 'move-folder', 'new-folder', 'normal-actions',
-      'progress-bar', 'remove-learn-decoration', 'remove-learn-size', 'remove-only', 'remove-sheet',
+      'progress-bar', 'remove-learn-decoration', 'remove-learn-empty', 'remove-learn-size', 'remove-only', 'remove-sheet',
       'remove-title', 'rename', 'rename-folder', 'rename-form', 'reopen-audience', 'reset-learning',
       'rotate', 'rules-list', 'rules-panel', 'search', 'selected-image', 'selected-preview',
       'selected-title', 'selection-kind', 'settings-sheet', 'star-selected', 'status', 'tag-list',
@@ -203,6 +203,8 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
     for (const id of [...state.marked]) if (!state.items.some((item) => item.id === id)) state.marked.delete(id);
     refs['batch-actions'].hidden = state.marked.size === 0;
     refs['batch-count'].textContent = `${state.marked.size} selected`;
+    const markedItems = [...state.marked].map((id) => state.items.find((item) => item.id === id)).filter(Boolean);
+    refs['batch-combine'].disabled = state.importing || markedItems.length < 2 || markedItems.some((item) => !active(item));
   }
 
   function renderGallery() {
@@ -212,7 +214,7 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
       const shell = element(document, 'article', `card-shell${item.id === state.selectedId ? ' selected' : ''}`);
       const select = element(document, 'input', 'card-select');
       select.type = 'checkbox'; select.checked = state.marked.has(item.id); select.setAttribute('aria-label', `Select ${item.title}`);
-      select.addEventListener('change', () => { select.checked ? state.marked.add(item.id) : state.marked.delete(item.id); renderBatch(); });
+      select.addEventListener('change', () => { select.checked ? state.marked.add(item.id) : state.marked.delete(item.id); renderGallery(); });
       const star = element(document, 'button', 'card-star', item.starred ? '★' : '☆');
       star.type = 'button'; star.setAttribute('aria-label', item.starred ? `Unstar ${item.title}` : `Star ${item.title}`);
       star.addEventListener('click', () => action(() => api.setStarred([item.id], !item.starred), 'Could not change star'));
@@ -226,7 +228,9 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
       if (!active(item)) copy.append(element(document, 'span', 'card-badge held', 'Held'));
       card.append(imageShell, copy);
       card.addEventListener('click', () => { state.selectedId = item.id; renderAll(); if (active(item)) action(() => api.present(item.id), 'Could not present image'); });
-      shell.append(select, star, card); refs.gallery.append(shell);
+      shell.append(select);
+      if (state.marked.has(item.id)) shell.append(element(document, 'span', 'selection-order', String([...state.marked].indexOf(item.id) + 1)));
+      shell.append(star, card); refs.gallery.append(shell);
     }
     refs.count.textContent = `${visible.length} ${visible.length === 1 ? 'image' : 'images'}`;
     refs['empty-state'].hidden = visible.length > 0;
@@ -258,6 +262,16 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
             showStatus('Rule thresholds must be positive whole numbers.'); return;
           }
           action(() => api.updateRule(rule.id, { parameters: { ...rule.parameters, maxShortEdge, maxArea } }), 'Could not update rule');
+        } else if (rule.type === 'empty') {
+          const coverage = prompt?.('Maximum meaningful content (%)', String(rule.parameters.maxContentCoverage * 100));
+          if (coverage === null || coverage === undefined) return;
+          const coveragePercent = Number(coverage);
+          if (!Number.isFinite(coveragePercent) || coveragePercent < 0 || coveragePercent > 100) {
+            showStatus('Content coverage must be between 0 and 100%.'); return;
+          }
+          action(() => api.updateRule(rule.id, {
+            parameters: { ...rule.parameters, maxContentCoverage: coveragePercent / 100 },
+          }), 'Could not update rule');
         } else {
           const distance = prompt?.('Maximum perceptual difference (0–64)', String(rule.parameters.maxHammingDistance));
           if (distance === null || distance === undefined) return;
@@ -331,6 +345,8 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
         refs['remove-title'].textContent = `Remove “${item.title}”?`;
         refs['learn-short-edge'].value = String(Math.min(item.width, item.height));
         refs['learn-area'].value = String(item.width * item.height);
+        refs['learn-coverage'].value = Number.isFinite(item.contentCoverage)
+          ? String(Math.ceil(item.contentCoverage * 1000) / 10) : '';
         refs['learn-distance'].value = '8'; refs['learn-aspect'].value = '10';
         refs['remove-sheet'].hidden = false;
       }
@@ -347,6 +363,19 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
       hideRemove();
       action(() => api.removeItem(item.id, {
         mode: 'remove-and-learn', ruleType: 'size', scope: scopeFor(item), parameters: { maxShortEdge, maxArea },
+      }), 'Could not remove and learn');
+    });
+    refs['remove-learn-empty'].addEventListener('click', () => {
+      const item = selected(); if (!item) return;
+      const rawCoverage = refs['learn-coverage'].value.trim();
+      const coveragePercent = rawCoverage ? Number(rawCoverage) : null;
+      if (coveragePercent !== null && (!Number.isFinite(coveragePercent) || coveragePercent < 0 || coveragePercent > 100)) {
+        showStatus('Content coverage must be between 0 and 100%.'); return;
+      }
+      hideRemove();
+      action(() => api.removeItem(item.id, {
+        mode: 'remove-and-learn', ruleType: 'empty', scope: scopeFor(item),
+        parameters: coveragePercent === null ? {} : { maxContentCoverage: coveragePercent / 100 },
       }), 'Could not remove and learn');
     });
     refs['remove-learn-decoration'].addEventListener('click', () => {
@@ -371,11 +400,27 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
     refs['delete-folder'].addEventListener('click', () => { const folder = state.folders.find(({ id }) => id === state.folderId); if (folder && confirm(`Delete “${folder.name}” and its subfolders? Images will move to Unfiled.`)) action(() => api.deleteFolder(folder.id), 'Could not delete folder'); });
 
     refs['batch-move'].addEventListener('click', () => action(() => api.moveItems([...state.marked], refs['batch-folder'].value || null), 'Could not move images'));
+    refs['batch-select-all'].addEventListener('click', () => { for (const item of viewItems()) state.marked.add(item.id); renderGallery(); });
+    refs['batch-clear'].addEventListener('click', () => { state.marked.clear(); renderGallery(); });
     refs['batch-star'].addEventListener('click', () => action(() => api.setStarred([...state.marked], true), 'Could not star images'));
     refs['batch-unstar'].addEventListener('click', () => action(() => api.setStarred([...state.marked], false), 'Could not unstar images'));
     refs['batch-reviewed'].addEventListener('click', () => action(() => api.markReviewed([...state.marked]), 'Could not mark images reviewed'));
     refs['batch-add-tags'].addEventListener('click', async () => { const tags = refs['batch-tags'].value.split(',').map((tag) => tag.trim()).filter(Boolean); for (const id of state.marked) { const item = state.items.find((value) => value.id === id); await action(() => api.setTags(id, [...(item.tags || []), ...tags]), 'Could not add tags'); } });
-    refs['batch-remove'].addEventListener('click', async () => { if (!confirm(`Remove ${state.marked.size} selected images without learning?`)) return; for (const id of [...state.marked]) await action(() => api.removeItem(id, { mode: 'remove-only' }), 'Could not remove image'); });
+    refs['batch-combine'].addEventListener('click', async () => {
+      const ids = [...state.marked];
+      const result = await action(() => api.combineItems(ids), 'Could not combine images');
+      if (result === null) return;
+      state.marked.clear();
+      state.selectedId = result.combinedId || null;
+      renderAll();
+      showStatus(result.combinationStatus === 'duplicate' ? 'That combined image already exists.' : `Combined ${ids.length} images.`);
+    });
+    refs['batch-remove'].addEventListener('click', async () => {
+      const ids = [...state.marked];
+      if (!confirm(`Remove ${ids.length} selected images?`)) return;
+      const result = await action(() => api.removeItems(ids), 'Could not remove images');
+      if (result !== null) { state.marked.clear(); renderGallery(); }
+    });
 
     refs['library-settings'].addEventListener('click', () => { refs['settings-sheet'].hidden = false; });
     refs['close-settings'].addEventListener('click', () => { refs['settings-sheet'].hidden = true; });

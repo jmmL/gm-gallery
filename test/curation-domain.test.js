@@ -13,12 +13,28 @@ const {
 const {
   hammingDistance64,
   matchImportRules,
+  ruleMatches,
 } = require('../src/domain/import-rules');
 const { filterItems } = require('../src/domain/search');
 
 function item(str, x, y, width, fontSize = 12, extra = {}) {
   return { str, x, y, width, height: fontSize, fontSize, ...extra };
 }
+
+test('empty-image rules match only candidates at or below learned content coverage', () => {
+  const rule = {
+    id: '123e4567-e89b-42d3-a456-426614174000',
+    name: 'Empty images up to 2% content',
+    type: 'empty', enabled: true, scope: { type: 'global' }, kinds: ['pdf'],
+    parameters: { maxContentCoverage: 0.02 }, exceptions: [],
+  };
+  const candidate = { kind: 'pdf', source: 'Book.pdf', hash: 'a'.repeat(64), width: 800, height: 600 };
+
+  assert.equal(ruleMatches(rule, { ...candidate, contentCoverage: 0.01 }), true);
+  assert.equal(ruleMatches(rule, { ...candidate, contentCoverage: 0.02 }), true);
+  assert.equal(ruleMatches(rule, { ...candidate, contentCoverage: 0.03 }), false);
+  assert.equal(ruleMatches(rule, { ...candidate, contentCoverage: null }), false);
+});
 
 test('PDF metadata rebuilds fragmented text into a confident complete caption', () => {
   const page = buildPageTextModel([

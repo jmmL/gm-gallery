@@ -23,10 +23,13 @@ function item(overrides = {}) {
 test('controller preload exposes the complete curation command surface', async () => {
   const calls = [];
   const api = createControllerApi(async (channel, ...args) => { calls.push([channel, ...args]); }, () => {});
+  const secondId = '123e4567-e89b-42d3-a456-426614174001';
 
   await api.createFolder('Campaign', null);
   await api.setStarred([ITEM_ID], true);
   await api.removeItem(ITEM_ID, { mode: 'remove-only' });
+  await api.removeItems([ITEM_ID, secondId]);
+  await api.combineItems([ITEM_ID, secondId]);
   await api.clearLibrary('CLEAR');
   await api.resetImportLearning();
 
@@ -34,9 +37,75 @@ test('controller preload exposes the complete curation command surface', async (
     ['folder:create', 'Campaign', null],
     ['catalog:set-starred', [ITEM_ID], true],
     ['catalog:remove', ITEM_ID, { mode: 'remove-only' }],
+    ['catalog:remove-many', [ITEM_ID, secondId]],
+    ['catalog:combine', [ITEM_ID, secondId]],
     ['catalog:clear', 'CLEAR'],
     ['rules:reset'],
   ]);
+});
+
+test('combine IPC validates active ordered IDs and returns the combined item identifier', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'gm-gallery-combine-ipc-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const catalog = await Catalog.open(root);
+  const secondId = '123e4567-e89b-42d3-a456-426614174001';
+  const combinedId = '123e4567-e89b-42d3-a456-426614174002';
+  await catalog.add(item());
+  await catalog.add(item({ id: secondId, hash: 'b'.repeat(64), imageFile: `${secondId}.png`, thumbFile: `${secondId}.png` }));
+  const handlers = new Map();
+  const combinations = [];
+  registerIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    dialog: {}, controllerWindow: { webContents: { send() {} } },
+    audience: { present() {}, blank() {}, reopen() {} }, catalog,
+    ruleStore: await ImportRuleStore.open(root),
+    imageService: {
+      async combineManaged(ids) {
+        combinations.push(ids);
+        return { status: 'added', item: { id: combinedId } };
+      },
+    },
+    pdfImporter: {}, importQueue: { isBusy: () => false },
+    assetUrl: (kind, filename) => `gm-image://${kind}/${filename}`,
+  });
+
+  const result = await handlers.get('catalog:combine')({}, [secondId, ITEM_ID]);
+
+  assert.deepEqual(combinations, [[secondId, ITEM_ID]]);
+  assert.equal(result.combinedId, combinedId);
+  assert.equal(result.combinationStatus, 'added');
+  await assert.rejects(handlers.get('catalog:combine')({}, [ITEM_ID]), /two images/i);
+});
+
+test('batch-removal IPC validates all IDs, removes them, blanks once, and refreshes once', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'gm-gallery-batch-remove-ipc-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const catalog = await Catalog.open(root);
+  const secondId = '123e4567-e89b-42d3-a456-426614174001';
+  await catalog.add(item());
+  await catalog.add(item({ id: secondId, hash: 'b'.repeat(64), imageFile: `${secondId}.png`, thumbFile: `${secondId}.png` }));
+  const handlers = new Map();
+  const sent = [];
+  let blanks = 0;
+  registerIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    dialog: {},
+    controllerWindow: { webContents: { send: (channel, payload) => sent.push([channel, payload]) } },
+    audience: { present() {}, blank: () => { blanks += 1; }, reopen() {} },
+    catalog,
+    ruleStore: await ImportRuleStore.open(root),
+    imageService: {},
+    pdfImporter: {},
+    importQueue: { isBusy: () => false },
+    assetUrl: (kind, filename) => `gm-image://${kind}/${filename}`,
+  });
+
+  const result = await handlers.get('catalog:remove-many')({}, [ITEM_ID, secondId]);
+
+  assert.deepEqual(result.items, []);
+  assert.equal(blanks, 1);
+  assert.equal(sent.filter(([channel]) => channel === 'catalog:changed').length, 1);
+  await assert.rejects(handlers.get('catalog:remove-many')({}, [ITEM_ID, '../../bad']), /identifier/i);
 });
 
 test('curation IPC validates and persists folders, metadata, learning, and clearing', async (t) => {
@@ -48,6 +117,7 @@ test('curation IPC validates and persists folders, metadata, learning, and clear
   const handlers = new Map();
   const sent = [];
   const audienceCalls = [];
+  const measuredCoverage = [];
   registerIpc({
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
     dialog: {},
@@ -55,7 +125,12 @@ test('curation IPC validates and persists folders, metadata, learning, and clear
     audience: { present() {}, blank: () => audienceCalls.push('blank'), reopen() {} },
     catalog,
     ruleStore,
-    imageService: {},
+    imageService: {
+      async ensureContentCoverage(id) {
+        measuredCoverage.push(id);
+        return catalog.setContentCoverage(id, 0.014);
+      },
+    },
     pdfImporter: {},
     importQueue: { isBusy: () => false },
     assetUrl: (kind, filename) => `gm-image://${kind}/${filename}`,
@@ -95,12 +170,24 @@ test('curation IPC validates and persists folders, metadata, learning, and clear
 
   const thirdId = '123e4567-e89b-42d3-a456-426614174002';
   await catalog.add(item({ id: thirdId, hash: 'c'.repeat(64), imageFile: `${thirdId}.png`, thumbFile: `${thirdId}.png` }));
+  await handlers.get('catalog:remove')({}, thirdId, {
+    mode: 'remove-and-learn', ruleType: 'empty', scope: { type: 'global' },
+    parameters: { maxContentCoverage: 0.02 },
+  });
+  const emptyRule = ruleStore.list().at(-1);
+  assert.deepEqual(measuredCoverage, [thirdId]);
+  assert.equal(emptyRule.type, 'empty');
+  assert.equal(emptyRule.name, 'Empty images up to 2% content');
+  assert.equal(emptyRule.parameters.maxContentCoverage, 0.02);
+
+  const fourthId = '123e4567-e89b-42d3-a456-426614174003';
+  await catalog.add(item({ id: fourthId, hash: 'd'.repeat(64), imageFile: `${fourthId}.png`, thumbFile: `${fourthId}.png` }));
   await assert.rejects(handlers.get('catalog:clear')({}, 'delete'), /CLEAR/);
   await handlers.get('catalog:clear')({}, 'CLEAR');
 
   assert.equal(catalog.list().length, 0);
   assert.equal(catalog.listFolders().length, 0);
-  assert.equal(ruleStore.list().length, 3);
+  assert.equal(ruleStore.list().length, 4);
   assert.ok(audienceCalls.length >= 2);
   assert.ok(sent.some(([channel]) => channel === 'catalog:changed'));
 });

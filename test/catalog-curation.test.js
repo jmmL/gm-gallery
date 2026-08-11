@@ -192,3 +192,30 @@ test('Catalog completes cleanup after a committed item removal is interrupted', 
   assert.equal(await exists(reopened.assetPath('thumbs', thumbStage)), false);
   assert.equal(await exists(path.join(root, 'remove-operation.json')), false);
 });
+
+test('removeMany deletes selected managed copies while preserving source files', async (t) => {
+  const root = await directory(t);
+  const catalog = await Catalog.open(root);
+  const secondId = '123e4567-e89b-42d3-a456-426614174001';
+  const source = path.join(root, 'source.pdf');
+  await writeFile(source, 'source');
+  for (const current of [LEGACY_ITEM, {
+    ...LEGACY_ITEM,
+    id: secondId,
+    imageFile: `${secondId}.png`,
+    thumbFile: `${secondId}.png`,
+    hash: 'b'.repeat(64),
+  }]) {
+    await writeFile(catalog.assetPath('images', current.imageFile), 'image');
+    await writeFile(catalog.assetPath('thumbs', current.thumbFile), 'thumb');
+    await catalog.add(current);
+  }
+
+  const result = await catalog.removeMany([ID, secondId, ID]);
+
+  assert.deepEqual(result, { removed: 2 });
+  assert.deepEqual(catalog.list(), []);
+  assert.equal(await exists(catalog.assetPath('images', LEGACY_ITEM.imageFile)), false);
+  assert.equal(await exists(catalog.assetPath('thumbs', `${secondId}.png`)), false);
+  assert.equal(await exists(source), true);
+});

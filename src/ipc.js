@@ -56,7 +56,7 @@ function serializeCatalog(catalog, assetUrl, ruleStore = null, importing = false
 function validateRemovalIntent(value) {
   if (!value || !['remove-only', 'remove-and-learn'].includes(value.mode)) throw new TypeError('invalid removal intent');
   if (value.mode === 'remove-only') return { mode: value.mode };
-  if (!['size', 'decoration'].includes(value.ruleType)) throw new TypeError('invalid learned rule type');
+  if (!['size', 'empty', 'decoration'].includes(value.ruleType)) throw new TypeError('invalid learned rule type');
   const scope = value.scope?.type === 'source'
     ? { type: 'source', source: String(value.scope.source || '') }
     : { type: 'global' };
@@ -75,6 +75,17 @@ function learnedRuleFor(item, intent) {
     return {
       name: `Small images up to ${maxShortEdge}px`,
       type: 'size', enabled: true, scope, kinds: [kind], parameters: { maxShortEdge, maxArea },
+    };
+  }
+  if (intent.ruleType === 'empty') {
+    const maxContentCoverage = Number(intent.parameters.maxContentCoverage ?? item.contentCoverage);
+    if (!Number.isFinite(maxContentCoverage) || maxContentCoverage < 0 || maxContentCoverage > 1) {
+      throw new TypeError('invalid learned content coverage threshold');
+    }
+    const percentage = Math.round(maxContentCoverage * 1000) / 10;
+    return {
+      name: `Empty images up to ${percentage}% content`,
+      type: 'empty', enabled: true, scope, kinds: [kind], parameters: { maxContentCoverage },
     };
   }
   if (!item.perceptualHash) throw new TypeError('this image has no visual fingerprint');
@@ -159,6 +170,10 @@ function registerIpc({
         if (!imageService?.ensurePerceptualHash) throw new Error('visual fingerprinting is unavailable');
         item = await imageService.ensurePerceptualHash(item.id);
       }
+      if (intent.ruleType === 'empty' && !Number.isFinite(item.contentCoverage)) {
+        if (!imageService?.ensureContentCoverage) throw new Error('content measurement is unavailable');
+        item = await imageService.ensureContentCoverage(item.id);
+      }
       addedRule = await ruleStore.add(learnedRuleFor(item, intent));
     }
     try {
@@ -169,6 +184,27 @@ function registerIpc({
     }
     audience.blank();
     return changed();
+  });
+
+  ipcMain.handle('catalog:remove-many', async (_event, ids) => {
+    requireIdle();
+    await catalog.removeMany(validateIds(ids));
+    audience.blank();
+    return changed();
+  });
+
+  ipcMain.handle('catalog:combine', async (_event, ids) => {
+    requireIdle();
+    const validIds = validateIds(ids);
+    if (validIds.length < 2) throw new TypeError('at least two images are required');
+    const items = validIds.map((id) => catalog.find(id));
+    if (items.some((item) => item.state !== 'active')) throw new TypeError('only active images can be combined');
+    const result = await imageService.combineManaged(validIds);
+    return {
+      ...changed(),
+      combinedId: result.item?.id || null,
+      combinationStatus: result.status,
+    };
   });
 
   ipcMain.handle('catalog:clear', async (_event, confirmation) => {

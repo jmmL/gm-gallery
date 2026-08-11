@@ -65,6 +65,7 @@ function itemDefaults(item) {
     intendedFolderId: item.intendedFolderId ?? null,
     importBatchId: item.importBatchId ?? null,
     perceptualHash: item.perceptualHash ?? null,
+    contentCoverage: item.contentCoverage ?? null,
     pdfPlacement: item.pdfPlacement ?? null,
   };
 }
@@ -128,6 +129,10 @@ function validateItem(input) {
   if (!['reviewed', 'needs-metadata'].includes(item.reviewState)) throw new TypeError('invalid review state');
   if (!['active', 'held'].includes(item.state)) throw new TypeError('invalid item state');
   if (item.perceptualHash !== null && !PHASH.test(item.perceptualHash)) throw new TypeError('invalid perceptual hash');
+  if (item.contentCoverage !== null && (!Number.isFinite(item.contentCoverage)
+    || item.contentCoverage < 0 || item.contentCoverage > 1)) {
+    throw new TypeError('content coverage must be between 0 and 1');
+  }
   item.pdfPlacement = validatePlacement(item.pdfPlacement);
   if (item.state === 'held') item.folderId = null;
   return item;
@@ -492,6 +497,16 @@ class Catalog {
     try { await this.persist(); return clone(item); } catch (error) { item.perceptualHash = previous; throw error; }
   }
 
+  async setContentCoverage(id, coverage) {
+    if (!Number.isFinite(coverage) || coverage < 0 || coverage > 1) {
+      throw new TypeError('content coverage must be between 0 and 1');
+    }
+    const item = this.find(id);
+    const previous = item.contentCoverage;
+    item.contentCoverage = coverage;
+    try { await this.persist(); return clone(item); } catch (error) { item.contentCoverage = previous; throw error; }
+  }
+
   async markReviewed(ids) {
     const items = ids.map((id) => this.find(id));
     const previous = items.map(({ reviewState }) => reviewState);
@@ -553,6 +568,14 @@ class Catalog {
       await removeIfPresent(markerPath);
     } catch {}
     return true;
+  }
+
+  async removeMany(ids) {
+    const uniqueIds = [...new Set(ids)];
+    uniqueIds.forEach((id) => this.find(id));
+    let removed = 0;
+    for (const id of uniqueIds) if (await this.remove(id)) removed += 1;
+    return { removed };
   }
 
   async clearContent() {

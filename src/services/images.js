@@ -70,6 +70,35 @@ async function perceptualHash(image, processor = sharp) {
   return value.toString(16).padStart(16, '0');
 }
 
+async function contentCoverage(image, processor = sharp) {
+  const { data, info } = await processor(image)
+    .resize({ width: 128, height: 128, fit: 'inside', withoutEnlargement: true })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const pixels = info.width * info.height;
+  if (!pixels) return 0;
+  const buckets = new Map();
+  for (let offset = 0; offset < data.length; offset += 4) {
+    const key = `${data[offset] >> 5},${data[offset + 1] >> 5},${data[offset + 2] >> 5},${data[offset + 3] >> 5}`;
+    buckets.set(key, (buckets.get(key) || 0) + 1);
+  }
+  const [dominant] = [...buckets].sort((left, right) => right[1] - left[1])[0];
+  const background = dominant.split(',').map((value) => Number(value) * 32 + 16);
+  let meaningful = 0;
+  for (let offset = 0; offset < data.length; offset += 4) {
+    const alphaDiff = Math.abs(data[offset + 3] - background[3]);
+    const visible = Math.max(data[offset + 3], background[3]) > 24;
+    const colourDiff = Math.max(
+      Math.abs(data[offset] - background[0]),
+      Math.abs(data[offset + 1] - background[1]),
+      Math.abs(data[offset + 2] - background[2]),
+    );
+    if (alphaDiff > 24 || (visible && colourDiff > 24)) meaningful += 1;
+  }
+  return meaningful / pixels;
+}
+
 function pdfPlacement(meta) {
   if (!meta.bounds || !meta.pageDimensions) return null;
   return {
@@ -102,6 +131,14 @@ class ImageService {
     const managedImage = await readFile(this.catalog.assetPath('images', item.imageFile));
     const hash = await perceptualHash(managedImage, this.processor);
     return this.catalog.setPerceptualHash(id, hash);
+  }
+
+  async ensureContentCoverage(id) {
+    const item = this.catalog.find(id);
+    if (item.contentCoverage !== null && item.contentCoverage !== undefined) return { ...item };
+    const managedImage = await readFile(this.catalog.assetPath('images', item.imageFile));
+    const coverage = await contentCoverage(managedImage, this.processor);
+    return this.catalog.setContentCoverage(id, coverage);
   }
 
   async importPdfImage(image, meta) {
@@ -159,11 +196,56 @@ class ImageService {
     return summary;
   }
 
-  async storeNormalized(normalized, meta) {
+  async combineManaged(ids) {
+    if (!Array.isArray(ids) || ids.length < 2) throw new TypeError('at least two images are required');
+    const items = ids.map((id) => this.catalog.find(id));
+    if (items.some((item) => item.state !== 'active')) throw new TypeError('only active images can be combined');
+    const images = [];
+    for (const item of items) {
+      const source = await readFile(this.catalog.assetPath('images', item.imageFile));
+      const { data, info } = await this.processor(source)
+        .rotate(item.rotation || 0)
+        .ensureAlpha()
+        .png()
+        .toBuffer({ resolveWithObject: true });
+      images.push({ data, width: info.width, height: info.height });
+    }
+    const width = images.reduce((sum, image) => sum + image.width, 0);
+    const height = Math.max(...images.map((image) => image.height));
+    let left = 0;
+    const composite = images.map((image) => {
+      const placement = { input: image.data, left, top: Math.floor((height - image.height) / 2) };
+      left += image.width;
+      return placement;
+    });
+    const combined = await this.processor({
+      create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    }).composite(composite).png().toBuffer();
+    const commonFolderId = items.every((item) => item.folderId === items[0].folderId)
+      ? items[0].folderId : null;
+    return this.storeNormalized(combined, {
+      kind: 'combined',
+      source: `Combined from ${items.length} images`,
+      page: 0,
+      imageNumber: 0,
+      title: `${items[0].title.slice(0, 189)} — combined`,
+      titleOrigin: 'manual',
+      titleConfidence: 1,
+      titleCandidates: [],
+      tags: items.flatMap((item) => item.tags || []),
+      tagSuggestions: [],
+      reviewState: 'reviewed',
+      folderId: commonFolderId,
+      importBatchId: null,
+    }, { skipRules: true });
+  }
+
+  async storeNormalized(normalized, meta, options = {}) {
     const hash = createHash('sha256').update(normalized).digest('hex');
     if (this.catalog.hasHash(hash)) return { status: 'duplicate' };
     const imageMetadata = await this.processor(normalized).metadata();
     const visualHash = await perceptualHash(normalized, this.processor);
+    const coverage = await contentCoverage(normalized, this.processor);
     const placement = pdfPlacement(meta);
     const candidate = {
       kind: meta.kind || 'loose',
@@ -172,9 +254,10 @@ class ImageService {
       height: imageMetadata.height,
       hash,
       perceptualHash: visualHash,
+      contentCoverage: coverage,
       pdfPlacement: placement,
     };
-    const matchedRule = this.ruleStore ? await this.ruleStore.match(candidate) : null;
+    const matchedRule = !options.skipRules && this.ruleStore ? await this.ruleStore.match(candidate) : null;
     const id = randomUUID();
     const filename = `${id}.png`;
     const imagePath = this.catalog.assetPath('images', filename);
@@ -220,6 +303,7 @@ class ImageService {
       intendedFolderId: held ? (meta.folderId ?? null) : null,
       importBatchId: meta.importBatchId ?? null,
       perceptualHash: visualHash,
+      contentCoverage: coverage,
       pdfPlacement: placement,
     };
 
@@ -241,6 +325,7 @@ class ImageService {
 module.exports = {
   ImageService,
   countStatus,
+  contentCoverage,
   decodedRawImage,
   emptySummary,
   isDecorative,
