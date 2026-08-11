@@ -1,10 +1,10 @@
 # GM Gallery 0.2.0 verification
 
-Verification date: 10 August 2026 (Europe/London)
+Verification date: 11 August 2026 (Europe/London)
 
 ## Automated checks
 
-- `npm run verify`: **75 tests passed, 0 failed**, followed by a successful production build.
+- `npm run verify`: **88 tests passed, 0 failed**, followed by a successful production build.
 - `node --check` over every JavaScript file in `src`, `scripts`, and `test`: no syntax errors.
 - `npm run fixture`: regenerated both committed acceptance PDFs successfully.
 - `npm run smoke`: Electron opened the real application in smoke mode and exited successfully on macOS. This check was run outside the filesystem sandbox so macOS could register the GUI application.
@@ -27,8 +27,8 @@ The local `ExampleMountain_Hyperlinked.pdf` was imported into a disposable catal
 
 ## Installer checks
 
-- DMG size: 148,181,101 bytes.
-- SHA-256: `27ca69e36a1a6678188b59783ee35956edee2e613a3745b08e8e9bdfa8b33b46`.
+- DMG size: 148,187,976 bytes.
+- SHA-256: `b0e91e869fd0672b056f5c50e4054680c2c9166deb13cd286bfea54560268141`.
 - `hdiutil verify`: all partition and disk-image checksums valid.
 - Packaged bundle version: 0.2.0.
 - Main executable: Mach-O 64-bit ARM64.
