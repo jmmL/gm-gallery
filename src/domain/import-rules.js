@@ -34,6 +34,10 @@ function ruleMatches(rule, candidate) {
     const area = candidate.width * candidate.height;
     return shortEdge <= rule.parameters.maxShortEdge || area <= rule.parameters.maxArea;
   }
+  if (rule.type === 'empty') {
+    return Number.isFinite(candidate.contentCoverage)
+      && candidate.contentCoverage <= rule.parameters.maxContentCoverage;
+  }
   if (rule.type === 'decoration') {
     if (!candidate.perceptualHash) return false;
     const ratio = candidate.width / candidate.height;

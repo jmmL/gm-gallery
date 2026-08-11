@@ -41,7 +41,7 @@ function validateRule(input) {
   if (typeof rule.name !== 'string' || !rule.name.trim() || rule.name.trim().length > 100) {
     throw new TypeError('rule name must be 1–100 characters');
   }
-  if (!['size', 'decoration'].includes(rule.type)) throw new TypeError('invalid rule type');
+  if (!['size', 'empty', 'decoration'].includes(rule.type)) throw new TypeError('invalid rule type');
   if (typeof rule.enabled !== 'boolean') throw new TypeError('rule enabled state must be boolean');
   validateScope(rule.scope);
   if (!Array.isArray(rule.kinds) || !rule.kinds.length || rule.kinds.some((kind) => !['pdf', 'loose'].includes(kind))) {
@@ -52,6 +52,11 @@ function validateRule(input) {
     if (!Number.isInteger(rule.parameters.maxShortEdge) || rule.parameters.maxShortEdge < 1
       || !Number.isInteger(rule.parameters.maxArea) || rule.parameters.maxArea < 1) {
       throw new TypeError('invalid size rule thresholds');
+    }
+  } else if (rule.type === 'empty') {
+    if (!Number.isFinite(rule.parameters.maxContentCoverage)
+      || rule.parameters.maxContentCoverage < 0 || rule.parameters.maxContentCoverage > 1) {
+      throw new TypeError('invalid content coverage threshold');
     }
   } else if (!/^[0-9a-f]{16}$/i.test(rule.parameters.perceptualHash)
     || !(rule.parameters.aspectRatio > 0)

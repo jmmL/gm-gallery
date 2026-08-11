@@ -47,6 +47,30 @@ test('rule store persists learned rules, edits, and exact exceptions', async (t)
   assert.equal(JSON.parse(await readFile(path.join(directory, 'import-rules.json'), 'utf8')).version, 1);
 });
 
+test('empty-image rules persist and reject invalid coverage thresholds', async (t) => {
+  const directory = await tempDirectory(t);
+  const store = await ImportRuleStore.open(directory);
+  const added = await store.add({
+    name: 'Empty images up to 2% content', type: 'empty', enabled: true,
+    scope: { type: 'global' }, kinds: ['pdf'], parameters: { maxContentCoverage: 0.02 },
+  });
+
+  assert.equal((await store.match({
+    kind: 'pdf', source: 'Book.pdf', width: 800, height: 600,
+    hash: 'a'.repeat(64), contentCoverage: 0.01,
+  })).id, added.id);
+  assert.equal(await store.match({
+    kind: 'pdf', source: 'Book.pdf', width: 800, height: 600,
+    hash: 'b'.repeat(64), contentCoverage: 0.03,
+  }), null);
+  for (const maxContentCoverage of [-0.01, 1.01, undefined]) {
+    await assert.rejects(store.add({
+      name: 'Invalid empty rule', type: 'empty', enabled: true,
+      scope: { type: 'global' }, kinds: ['pdf'], parameters: { maxContentCoverage },
+    }), /coverage/i);
+  }
+});
+
 test('reset removes learned rules but restores the seeded PDF rule', async (t) => {
   const directory = await tempDirectory(t);
   const store = await ImportRuleStore.open(directory);

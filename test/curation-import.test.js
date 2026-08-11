@@ -7,7 +7,7 @@ const sharp = require('sharp');
 
 const { Catalog } = require('../src/services/catalog');
 const { ImportRuleStore } = require('../src/services/import-rules');
-const { ImageService, perceptualHash } = require('../src/services/images');
+const { contentCoverage, ImageService, perceptualHash } = require('../src/services/images');
 const { PdfImporter } = require('../src/services/pdf-import');
 const { createCurationPdf } = require('../scripts/lib/fixture-pdf');
 
@@ -34,6 +34,29 @@ test('perceptualHash creates stable 64-bit visual fingerprints', async () => {
   assert.equal(second, first);
 });
 
+test('contentCoverage measures pixels that differ meaningfully from a dominant background', async () => {
+  const uniform = await sharp({
+    create: { width: 4, height: 4, channels: 4, background: { r: 245, g: 245, b: 245, alpha: 1 } },
+  }).png().toBuffer();
+  const quarterBlack = Buffer.alloc(4 * 4 * 4, 255);
+  for (let pixel = 0; pixel < 4; pixel += 1) {
+    quarterBlack[pixel * 4] = 0;
+    quarterBlack[pixel * 4 + 1] = 0;
+    quarterBlack[pixel * 4 + 2] = 0;
+  }
+  const quarterImage = await sharp(quarterBlack, { raw: { width: 4, height: 4, channels: 4 } }).png().toBuffer();
+  const mostlyTransparent = Buffer.alloc(4 * 4 * 4, 0);
+  mostlyTransparent[0] = 200;
+  mostlyTransparent[1] = 20;
+  mostlyTransparent[2] = 20;
+  mostlyTransparent[3] = 255;
+  const transparentImage = await sharp(mostlyTransparent, { raw: { width: 4, height: 4, channels: 4 } }).png().toBuffer();
+
+  assert.equal(await contentCoverage(uniform), 0);
+  assert.equal(await contentCoverage(quarterImage), 0.25);
+  assert.equal(await contentCoverage(transparentImage), 0.0625);
+});
+
 test('ImageService lazily fingerprints a migrated managed image', async (t) => {
   const root = await tempRoot(t);
   const catalog = await Catalog.open(root);
@@ -56,6 +79,29 @@ test('ImageService lazily fingerprints a migrated managed image', async (t) => {
 
   assert.match(item.perceptualHash, /^[0-9a-f]{16}$/);
   assert.equal(catalog.list()[0].perceptualHash, item.perceptualHash);
+});
+
+test('ImageService lazily measures content coverage for a migrated managed image', async (t) => {
+  const root = await tempRoot(t);
+  const catalog = await Catalog.open(root);
+  const id = '123e4567-e89b-42d3-a456-426614174009';
+  const filename = `${id}.png`;
+  const image = await sharp({
+    create: { width: 40, height: 40, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } },
+  }).png().toBuffer();
+  await writeFile(catalog.assetPath('images', filename), image);
+  await writeFile(catalog.assetPath('thumbs', filename), image);
+  await catalog.add({
+    id, title: 'Legacy blank', source: 'Old Book.pdf', page: 3, imageNumber: 1,
+    imageFile: filename, thumbFile: filename, width: 40, height: 40,
+    hash: 'c'.repeat(64), mime: 'image/png', rotation: 0, createdAt: '2026-08-10T12:00:00.000Z',
+    contentCoverage: null,
+  });
+
+  const item = await new ImageService(catalog, sharp).ensureContentCoverage(id);
+
+  assert.equal(item.contentCoverage, 0);
+  assert.equal(catalog.list()[0].contentCoverage, 0);
 });
 
 test('ImageService stores learned-rule matches as held managed images', async (t) => {
@@ -88,6 +134,29 @@ test('ImageService stores learned-rule matches as held managed images', async (t
   assert.deepEqual(catalog.list()[0].pdfPlacement, {
     x: 20, y: 30, width: 100, height: 100, pageWidth: 414, pageHeight: 630,
   });
+});
+
+test('ImageService sends empty-rule matches to Held from Imports', async (t) => {
+  const root = await tempRoot(t);
+  const catalog = await Catalog.open(root);
+  const rules = await ImportRuleStore.open(root);
+  const rule = await rules.add({
+    name: 'Empty images up to 1% content', type: 'empty', enabled: true,
+    scope: { type: 'global' }, kinds: ['pdf'], parameters: { maxContentCoverage: 0.01 },
+  });
+  const service = new ImageService(catalog, sharp, rules);
+  const pixels = Buffer.alloc(200 * 200 * 4, 255);
+
+  const result = await service.importPdfImage({ width: 200, height: 200, data: pixels }, {
+    source: 'Book.pdf', page: 8, imageNumber: 1, title: 'Blank page asset',
+    titleOrigin: 'fallback', titleConfidence: 0, titleCandidates: [], tagSuggestions: [],
+    reviewState: 'needs-metadata', folderId: null, importBatchId: null,
+  });
+
+  assert.equal(result.status, 'held');
+  assert.equal(result.rule.id, rule.id);
+  assert.equal(catalog.list()[0].contentCoverage, 0);
+  assert.equal(catalog.list()[0].heldByRuleId, rule.id);
 });
 
 test('ImageService preserves confirmed PDF context as searchable tags', async (t) => {

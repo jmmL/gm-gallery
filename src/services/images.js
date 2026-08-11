@@ -70,6 +70,35 @@ async function perceptualHash(image, processor = sharp) {
   return value.toString(16).padStart(16, '0');
 }
 
+async function contentCoverage(image, processor = sharp) {
+  const { data, info } = await processor(image)
+    .resize({ width: 128, height: 128, fit: 'inside', withoutEnlargement: true })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const pixels = info.width * info.height;
+  if (!pixels) return 0;
+  const buckets = new Map();
+  for (let offset = 0; offset < data.length; offset += 4) {
+    const key = `${data[offset] >> 5},${data[offset + 1] >> 5},${data[offset + 2] >> 5},${data[offset + 3] >> 5}`;
+    buckets.set(key, (buckets.get(key) || 0) + 1);
+  }
+  const [dominant] = [...buckets].sort((left, right) => right[1] - left[1])[0];
+  const background = dominant.split(',').map((value) => Number(value) * 32 + 16);
+  let meaningful = 0;
+  for (let offset = 0; offset < data.length; offset += 4) {
+    const alphaDiff = Math.abs(data[offset + 3] - background[3]);
+    const visible = Math.max(data[offset + 3], background[3]) > 24;
+    const colourDiff = Math.max(
+      Math.abs(data[offset] - background[0]),
+      Math.abs(data[offset + 1] - background[1]),
+      Math.abs(data[offset + 2] - background[2]),
+    );
+    if (alphaDiff > 24 || (visible && colourDiff > 24)) meaningful += 1;
+  }
+  return meaningful / pixels;
+}
+
 function pdfPlacement(meta) {
   if (!meta.bounds || !meta.pageDimensions) return null;
   return {
@@ -102,6 +131,14 @@ class ImageService {
     const managedImage = await readFile(this.catalog.assetPath('images', item.imageFile));
     const hash = await perceptualHash(managedImage, this.processor);
     return this.catalog.setPerceptualHash(id, hash);
+  }
+
+  async ensureContentCoverage(id) {
+    const item = this.catalog.find(id);
+    if (item.contentCoverage !== null && item.contentCoverage !== undefined) return { ...item };
+    const managedImage = await readFile(this.catalog.assetPath('images', item.imageFile));
+    const coverage = await contentCoverage(managedImage, this.processor);
+    return this.catalog.setContentCoverage(id, coverage);
   }
 
   async importPdfImage(image, meta) {
@@ -164,6 +201,7 @@ class ImageService {
     if (this.catalog.hasHash(hash)) return { status: 'duplicate' };
     const imageMetadata = await this.processor(normalized).metadata();
     const visualHash = await perceptualHash(normalized, this.processor);
+    const coverage = await contentCoverage(normalized, this.processor);
     const placement = pdfPlacement(meta);
     const candidate = {
       kind: meta.kind || 'loose',
@@ -172,6 +210,7 @@ class ImageService {
       height: imageMetadata.height,
       hash,
       perceptualHash: visualHash,
+      contentCoverage: coverage,
       pdfPlacement: placement,
     };
     const matchedRule = this.ruleStore ? await this.ruleStore.match(candidate) : null;
@@ -220,6 +259,7 @@ class ImageService {
       intendedFolderId: held ? (meta.folderId ?? null) : null,
       importBatchId: meta.importBatchId ?? null,
       perceptualHash: visualHash,
+      contentCoverage: coverage,
       pdfPlacement: placement,
     };
 
@@ -241,6 +281,7 @@ class ImageService {
 module.exports = {
   ImageService,
   countStatus,
+  contentCoverage,
   decodedRawImage,
   emptySummary,
   isDecorative,

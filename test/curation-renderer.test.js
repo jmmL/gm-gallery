@@ -31,7 +31,7 @@ function payload() {
         width: 210, height: 193, rotation: 0, imageUrl: 'gm-image://images/map.png',
         thumbUrl: 'gm-image://thumbs/map.png', folderId: FOLDER_ID, folderPath: 'Campaign',
         starred: false, tags: ['night'], tagSuggestions: ['dungeon'], titleCandidates: [],
-        reviewState: 'needs-metadata', state: 'active',
+        reviewState: 'needs-metadata', state: 'active', contentCoverage: 0.014,
       },
       {
         id: HELD_ID, title: 'Small ornament', source: 'Book.pdf', page: 3, imageNumber: 2,
@@ -193,6 +193,38 @@ test('individual removal defaults to no learning and offers explicit size learni
   assert.deepEqual(calls.at(-1), ['removeItem', ACTIVE_ID, {
     mode: 'remove-and-learn', ruleType: 'size', scope: { type: 'global' },
     parameters: { maxShortEdge: 180, maxArea: 36_000 },
+  }]);
+
+  window.window.document.querySelector('#delete').click();
+  assert.equal(window.window.document.querySelector('#learn-coverage').value, '1.4');
+  window.window.document.querySelector('#learn-coverage').value = '2';
+  window.window.document.querySelector('#remove-learn-empty').click();
+  await Promise.resolve();
+  assert.deepEqual(calls.at(-1), ['removeItem', ACTIVE_ID, {
+    mode: 'remove-and-learn', ruleType: 'empty', scope: { type: 'global' },
+    parameters: { maxContentCoverage: 0.02 },
+  }]);
+});
+
+test('empty-image import rules expose an editable meaningful-content percentage', async () => {
+  const window = await dom();
+  const calls = [];
+  const catalogPayload = payload();
+  catalogPayload.rules.push({
+    id: '00000000-0000-4000-8000-000000000129', name: 'Empty images up to 2% content', type: 'empty',
+    system: false, enabled: true, matchCount: 2, scope: { type: 'global' }, kinds: ['pdf'],
+    parameters: { maxContentCoverage: 0.02 }, exceptions: [], createdAt: '2026-08-11',
+  });
+  await createControllerApp({
+    document: window.window.document,
+    api: api(calls, catalogPayload), confirm: () => true, prompt: () => '2.5',
+  }).start();
+
+  window.window.document.querySelectorAll('.rule-edit')[1].click();
+  await Promise.resolve();
+
+  assert.deepEqual(calls.at(-1), ['updateRule', '00000000-0000-4000-8000-000000000129', {
+    parameters: { maxContentCoverage: 0.025 },
   }]);
 });
 

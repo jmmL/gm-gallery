@@ -38,10 +38,10 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
       'clear-sheet', 'close-settings', 'confirm-clear', 'count', 'delete', 'delete-folder',
       'discard-held', 'empty-state', 'folder-parent', 'folder-tools', 'folder-tree', 'gallery',
       'held-actions', 'import-pdf', 'inspector-content', 'inspector-empty', 'item-folder',
-      'keep-held', 'learn-area', 'learn-aspect', 'learn-distance', 'learn-scope', 'learn-short-edge',
+      'keep-held', 'learn-area', 'learn-aspect', 'learn-coverage', 'learn-distance', 'learn-scope', 'learn-short-edge',
       'library-counts', 'library-heading', 'library-settings',
       'manage-rules', 'mark-reviewed', 'metadata', 'move-folder', 'new-folder', 'normal-actions',
-      'progress-bar', 'remove-learn-decoration', 'remove-learn-size', 'remove-only', 'remove-sheet',
+      'progress-bar', 'remove-learn-decoration', 'remove-learn-empty', 'remove-learn-size', 'remove-only', 'remove-sheet',
       'remove-title', 'rename', 'rename-folder', 'rename-form', 'reopen-audience', 'reset-learning',
       'rotate', 'rules-list', 'rules-panel', 'search', 'selected-image', 'selected-preview',
       'selected-title', 'selection-kind', 'settings-sheet', 'star-selected', 'status', 'tag-list',
@@ -260,6 +260,16 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
             showStatus('Rule thresholds must be positive whole numbers.'); return;
           }
           action(() => api.updateRule(rule.id, { parameters: { ...rule.parameters, maxShortEdge, maxArea } }), 'Could not update rule');
+        } else if (rule.type === 'empty') {
+          const coverage = prompt?.('Maximum meaningful content (%)', String(rule.parameters.maxContentCoverage * 100));
+          if (coverage === null || coverage === undefined) return;
+          const coveragePercent = Number(coverage);
+          if (!Number.isFinite(coveragePercent) || coveragePercent < 0 || coveragePercent > 100) {
+            showStatus('Content coverage must be between 0 and 100%.'); return;
+          }
+          action(() => api.updateRule(rule.id, {
+            parameters: { ...rule.parameters, maxContentCoverage: coveragePercent / 100 },
+          }), 'Could not update rule');
         } else {
           const distance = prompt?.('Maximum perceptual difference (0–64)', String(rule.parameters.maxHammingDistance));
           if (distance === null || distance === undefined) return;
@@ -333,6 +343,8 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
         refs['remove-title'].textContent = `Remove “${item.title}”?`;
         refs['learn-short-edge'].value = String(Math.min(item.width, item.height));
         refs['learn-area'].value = String(item.width * item.height);
+        refs['learn-coverage'].value = Number.isFinite(item.contentCoverage)
+          ? String(Math.ceil(item.contentCoverage * 1000) / 10) : '';
         refs['learn-distance'].value = '8'; refs['learn-aspect'].value = '10';
         refs['remove-sheet'].hidden = false;
       }
@@ -349,6 +361,19 @@ function createControllerApp({ document, api, confirm = globalThis.confirm, prom
       hideRemove();
       action(() => api.removeItem(item.id, {
         mode: 'remove-and-learn', ruleType: 'size', scope: scopeFor(item), parameters: { maxShortEdge, maxArea },
+      }), 'Could not remove and learn');
+    });
+    refs['remove-learn-empty'].addEventListener('click', () => {
+      const item = selected(); if (!item) return;
+      const rawCoverage = refs['learn-coverage'].value.trim();
+      const coveragePercent = rawCoverage ? Number(rawCoverage) : null;
+      if (coveragePercent !== null && (!Number.isFinite(coveragePercent) || coveragePercent < 0 || coveragePercent > 100)) {
+        showStatus('Content coverage must be between 0 and 100%.'); return;
+      }
+      hideRemove();
+      action(() => api.removeItem(item.id, {
+        mode: 'remove-and-learn', ruleType: 'empty', scope: scopeFor(item),
+        parameters: coveragePercent === null ? {} : { maxContentCoverage: coveragePercent / 100 },
       }), 'Could not remove and learn');
     });
     refs['remove-learn-decoration'].addEventListener('click', () => {

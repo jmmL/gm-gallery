@@ -82,6 +82,7 @@ test('curation IPC validates and persists folders, metadata, learning, and clear
   const handlers = new Map();
   const sent = [];
   const audienceCalls = [];
+  const measuredCoverage = [];
   registerIpc({
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
     dialog: {},
@@ -89,7 +90,12 @@ test('curation IPC validates and persists folders, metadata, learning, and clear
     audience: { present() {}, blank: () => audienceCalls.push('blank'), reopen() {} },
     catalog,
     ruleStore,
-    imageService: {},
+    imageService: {
+      async ensureContentCoverage(id) {
+        measuredCoverage.push(id);
+        return catalog.setContentCoverage(id, 0.014);
+      },
+    },
     pdfImporter: {},
     importQueue: { isBusy: () => false },
     assetUrl: (kind, filename) => `gm-image://${kind}/${filename}`,
@@ -129,12 +135,24 @@ test('curation IPC validates and persists folders, metadata, learning, and clear
 
   const thirdId = '123e4567-e89b-42d3-a456-426614174002';
   await catalog.add(item({ id: thirdId, hash: 'c'.repeat(64), imageFile: `${thirdId}.png`, thumbFile: `${thirdId}.png` }));
+  await handlers.get('catalog:remove')({}, thirdId, {
+    mode: 'remove-and-learn', ruleType: 'empty', scope: { type: 'global' },
+    parameters: { maxContentCoverage: 0.02 },
+  });
+  const emptyRule = ruleStore.list().at(-1);
+  assert.deepEqual(measuredCoverage, [thirdId]);
+  assert.equal(emptyRule.type, 'empty');
+  assert.equal(emptyRule.name, 'Empty images up to 2% content');
+  assert.equal(emptyRule.parameters.maxContentCoverage, 0.02);
+
+  const fourthId = '123e4567-e89b-42d3-a456-426614174003';
+  await catalog.add(item({ id: fourthId, hash: 'd'.repeat(64), imageFile: `${fourthId}.png`, thumbFile: `${fourthId}.png` }));
   await assert.rejects(handlers.get('catalog:clear')({}, 'delete'), /CLEAR/);
   await handlers.get('catalog:clear')({}, 'CLEAR');
 
   assert.equal(catalog.list().length, 0);
   assert.equal(catalog.listFolders().length, 0);
-  assert.equal(ruleStore.list().length, 3);
+  assert.equal(ruleStore.list().length, 4);
   assert.ok(audienceCalls.length >= 2);
   assert.ok(sent.some(([channel]) => channel === 'catalog:changed'));
 });
