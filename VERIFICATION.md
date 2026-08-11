@@ -27,8 +27,8 @@ The source application was launched with `--force-renderer-accessibility` agains
 ## Installer checks
 
 - DMG: `release/GM-Gallery-0.3.0-arm64.dmg`.
-- DMG size: 148,192,784 bytes.
-- SHA-256: `a9ca88de5e9383c83cd968c8e82df8aa94cf9167523ab8186739e7b923c4564c`.
+- DMG size: 148,192,679 bytes.
+- SHA-256: `353e99619a789ba2857faab5dcf86b1b914e87907eef5ccc5df0012035067c8c`.
 - `hdiutil verify`: all partition and disk-image checksums valid.
 - Packaged bundle version: 0.3.0.
 - Main executable: Mach-O 64-bit ARM64.
