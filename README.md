@@ -29,7 +29,7 @@ See `docs/LOCAL_TESTING.md` for the external-TV acceptance checklist and useful 
 - Selects several images for batch filing, tagging, starring, review, or removal.
 - Learns to hold empty or near-empty images using an editable meaningful-content threshold.
 - Combines selected image pieces from left to right into a new managed image while preserving every original.
-- Removes edge-connected white backgrounds on selected images without changing the managed original or source file.
+- Uses an edge-aware white-screen key to remove connected white backgrounds and anti-aliased edge fringe without changing the managed original or source file.
 - Removes individual managed copies with an explicit optional learning signal.
 - Clears all managed library content without deleting source files or learned import rules.
 - Presents an image on the first connected non-primary display.
@@ -39,7 +39,7 @@ See `docs/LOCAL_TESTING.md` for the external-TV acceptance checklist and useful 
 
 ## Install the supplied Apple Silicon app
 
-1. Open `GM-Gallery-0.4.0-arm64.dmg`.
+1. Open `GM-Gallery-0.4.1-arm64.dmg`.
 2. Drag **GM Gallery.app** into Applications.
 3. On first launch, Control-click the installed app, choose **Open**, then confirm.
 
@@ -57,7 +57,7 @@ The supplied project builds an unsigned Apple Silicon application for macOS 13 o
 
 1. Install the current [Node.js LTS](https://nodejs.org/) if it is not already installed.
 2. Double-click **Build GM Gallery.command**. If macOS blocks the script, Control-click it and choose **Open**.
-3. When the `release` folder opens, install `GM-Gallery-0.4.0-arm64.dmg`.
+3. When the `release` folder opens, install `GM-Gallery-0.4.1-arm64.dmg`.
 4. On first launch, Control-click **GM Gallery.app**, choose **Open**, then confirm. This is necessary because the prototype is not signed or notarised.
 
 You can instead build from Terminal:
@@ -79,7 +79,7 @@ During play, GM Gallery is an ordinary double-clickable app and does not require
 6. Search or browse folders, then click a thumbnail to show it to the players. Star useful table images and add confirmed tags in the inspector.
 7. Use thumbnail checkboxes to select several images. The numbered markers show their order; **Select all**, **Clear**, and the batch bar provide multi-image actions.
 8. For artwork extracted as separate parts of a page spread, select the left piece first and each following piece in order, then click **Combine**. The new combined image is added to the library and the originals remain.
-9. Use **Image background → Transparent (remove white)** to remove white or near-white background connected to the image edges. The checkerboard preview shows the transparent area; **Original** restores the unchanged artwork.
+9. Use **Image background → Transparent (remove white)** to apply an edge-aware white-screen key. It removes white or near-white background connected to the image edges, including the white fringe blended into anti-aliased silhouettes, without globally erasing enclosed pale details. The checkerboard preview shows the transparent area; **Original** restores the unchanged artwork.
 10. Click the large preview or press `R` to rotate clockwise.
 11. Press `B` or `Esc` to blank the TV. **TV window** reopens or repositions the audience output.
 

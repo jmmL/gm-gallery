@@ -61,8 +61,9 @@ npm start
 - Select the image and choose **Image background → Transparent (remove white)**.
 - Confirm the thumbnail and inspector preview show a checkerboard through the former edge background while the enclosed white detail remains opaque.
 - Confirm the audience rehearsal window remains a clean black canvas and its black background shows through the transparent pixels.
+- With detailed artwork containing fine feathers, hair, or antlers, inspect the silhouette on black. Confirm anti-aliased white specks are gone while fine dark tips remain visible and enclosed pale details stay opaque.
 - Press `R` and confirm rotation still works, then press `B` and change the background mode while blanked. Confirm the rehearsal window stays blank until the image is presented again.
-- Select **Original** and confirm the white backdrop returns without reimporting the image.
+- Select **Original** and confirm the completely unchanged white-backed artwork returns without reimporting the image.
 - Set the image back to **Transparent**, quit, and relaunch. Confirm the choice persists.
 - Combine the transparent item with another disposable image and confirm the new combined image contains transparent pixels while both originals remain unchanged.
 
