@@ -59,6 +59,9 @@ async function boot() {
     screen,
     htmlPath: path.join(__dirname, 'renderer/audience.html'),
     preloadPath: audiencePreload,
+    traceDisplay: process.argv.includes('--trace-displays')
+      ? (event, details) => console.info('[gm-gallery display]', new Date().toISOString(), event, JSON.stringify(details))
+      : undefined,
   });
   audience.create();
   wireControllerClose(controllerWindow, {
@@ -85,10 +88,11 @@ async function boot() {
     assetUrl: buildAssetUrl,
   });
 
-  const reposition = () => audience?.reposition();
-  screen.on('display-added', reposition);
-  screen.on('display-removed', reposition);
-  screen.on('display-metrics-changed', reposition);
+  for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
+    screen.on(event, (_event, display, changedMetrics) => {
+      audience?.scheduleReposition(event, display, changedMetrics);
+    });
+  }
 }
 
 app.whenReady().then(boot).catch((error) => {

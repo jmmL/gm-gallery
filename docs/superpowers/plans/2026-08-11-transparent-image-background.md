@@ -16,7 +16,7 @@
 - Transparency removes only white or near-white pixels connected to an image edge.
 - The audience window stays black and contains no controls or filenames.
 - Do not add dependencies or renderer filesystem access.
-- Preserve and never stage `Example_Monster_Book.pdf` or `ExampleMountain_Hyperlinked.pdf`.
+- Keep local game-book PDFs in the ignored `gamebooks/` directory.
 - Release version is `0.4.0`; the deliverable is an unsigned Apple Silicon DMG.
 
 ---

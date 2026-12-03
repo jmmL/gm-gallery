@@ -2,9 +2,9 @@
 
 GM Gallery is an offline Mac app for presenting RPG maps, clues, and monster artwork on a second display. The MacBook shows a searchable thumbnail library and controls; the connected TV shows only the selected image against black.
 
-## Open this as a Codex project
+## Run from source
 
-This folder is a ready-to-use Git repository with project guidance in `AGENTS.md`. In Codex, choose **Open folder** and select this folder. Codex will automatically load the app's architecture, constraints, verification commands, and definition of done.
+Install [Node.js 24](https://nodejs.org/) before running the app from source. If you use nvm, run `nvm install` and `nvm use` in this folder.
 
 For the quickest hands-on Mac test, double-click **Setup and Test GM Gallery.command**. It installs exact locked dependencies, runs the automated checks, creates simple and multi-page sample PDFs, and launches the app. The samples are written beneath `test/fixtures`.
 
@@ -16,7 +16,7 @@ npm run test:local
 npm start
 ```
 
-See `docs/LOCAL_TESTING.md` for the external-TV acceptance checklist and useful prompts to give Codex.
+See [the local testing guide](docs/LOCAL_TESTING.md) for the HDMI checklist and instructions for capturing a display trace.
 
 ## What the prototype does
 
@@ -37,37 +37,16 @@ See `docs/LOCAL_TESTING.md` for the external-TV acceptance checklist and useful 
 - Blanks the player screen instantly.
 - Keeps the managed library, renamed titles, and rotations between sessions.
 
-## Install the supplied Apple Silicon app
+## Build an Apple Silicon installer
 
-1. Open `GM-Gallery-0.4.1-arm64.dmg`.
-2. Drag **GM Gallery.app** into Applications.
-3. On first launch, Control-click the installed app, choose **Open**, then confirm.
-
-The prototype is unsigned and not notarised. If macOS still reports that it cannot be opened, either build it locally using the instructions below or remove the downloaded-file quarantine once in Terminal:
+The source checkout builds an unsigned, unnotarised Apple Silicon app for macOS 13 or later. Install Node.js 24, then double-click **Build GM Gallery.command** or run:
 
 ```bash
-xattr -dr com.apple.quarantine "/Applications/GM Gallery.app"
-```
-
-After installation, GM Gallery is an ordinary double-clickable app and does not require Terminal or an internet connection.
-
-## Build the app locally
-
-The supplied project builds an unsigned Apple Silicon application for macOS 13 or later. The build needs internet access once to download its dependencies; the finished app works offline.
-
-1. Install the current [Node.js LTS](https://nodejs.org/) if it is not already installed.
-2. Double-click **Build GM Gallery.command**. If macOS blocks the script, Control-click it and choose **Open**.
-3. When the `release` folder opens, install `GM-Gallery-0.4.1-arm64.dmg`.
-4. On first launch, Control-click **GM Gallery.app**, choose **Open**, then confirm. This is necessary because the prototype is not signed or notarised.
-
-You can instead build from Terminal:
-
-```bash
-npm install
+npm ci
 npm run dist:mac
 ```
 
-During play, GM Gallery is an ordinary double-clickable app and does not require Terminal.
+Open `GM-Gallery-<version>-arm64.dmg` in the `release` folder and drag **GM Gallery.app** into Applications. The build downloads dependencies on first setup. The installed app works offline.
 
 ## At the table
 
@@ -98,6 +77,8 @@ The default **Small PDF assets** rule holds images below 128 pixels on an edge o
 Automatic names are confidence-based. An authored figure caption takes priority; otherwise the importer uses the owning layout-region heading or a unique page heading. Body prose, ambiguous multi-entry pages, and continuation artwork receive a source/page fallback and enter **Needs Review**. Confident document context becomes a searchable tag, while carried or uncertain context remains a suggested tag until you accept it. Classification is deterministic, local, and does not require an AI model.
 
 ## Privacy and data
+
+Keep local reference PDFs in the ignored `gamebooks/` folder.
 
 All processing is local. Source files are never modified. GM Gallery copies accepted artwork to:
 

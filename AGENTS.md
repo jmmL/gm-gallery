@@ -12,7 +12,7 @@ GM Gallery is an offline, Mac-first Electron app for a tabletop GM. The controll
 - Launch locally with `npm start`.
 - Read `docs/LOCAL_TESTING.md` before claiming Mac or external-display behaviour works.
 
-Use Node.js 20 or newer. Do not commit `node_modules`, `.build`, `release`, generated `assets/icon.icns`, or user-library data.
+Use Node.js 24 or newer. Do not commit `node_modules`, `.build`, `release`, generated `assets/icon.icns`, or user-library data.
 
 ## Product invariants
 

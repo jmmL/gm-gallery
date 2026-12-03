@@ -6,3 +6,4 @@ assets/icon.icns
 *.zip
 .DS_Store
 .worktrees/
+/gamebooks/

@@ -16,7 +16,7 @@
 - Combining creates one new managed image and preserves every original.
 - Combine left to right in visible selection order and apply saved rotations.
 - Keep renderer filesystem access behind validated preload and IPC boundaries.
-- Do not commit `Example_Monster_Book.pdf` or `ExampleMountain_Hyperlinked.pdf`.
+- Keep local game-book PDFs in the ignored `gamebooks/` directory.
 - Use separate commits for the existing curation baseline, batch selection/removal, empty-image learning, combination, and release documentation.
 
 ---
@@ -25,8 +25,6 @@
 
 **Files:**
 - Commit existing tracked curation changes and their new source/tests/fixture.
-- Exclude: `Example_Monster_Book.pdf`
-- Exclude: `ExampleMountain_Hyperlinked.pdf`
 
 **Interfaces:**
 - Consumes: the current 78-test curation working tree.

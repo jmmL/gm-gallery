@@ -2,7 +2,7 @@
 
 ## Fast path
 
-1. Install the current Node.js LTS release. Node 20 or newer is required.
+1. Install Node.js 24. If you use nvm, run `nvm install` and `nvm use` in the project folder.
 2. Double-click `Setup and Test GM Gallery.command`. If macOS blocks it, Control-click it and choose **Open**.
 3. Wait for the automated checks to finish and GM Gallery to launch.
 4. Import `test/fixtures/GM-Gallery-Test.pdf`, then `test/fixtures/GM-Gallery-Curation-Test.pdf` for the curation checks.
@@ -73,9 +73,21 @@ npm start
 2. In **System Settings → Displays**, use it as an extended display, not a mirror.
 3. Launch GM Gallery. Confirm a borderless black audience window fills the TV while the controller stays on the MacBook.
 4. Click the fixture thumbnail. Confirm only the artwork appears on the TV—no controls or filename.
-5. Press `R`. Confirm both preview and TV rotate together.
-6. Press `B` or `Esc`. Confirm the TV turns black immediately.
-7. Disconnect and reconnect the TV, then use **TV window**. Confirm the audience window returns to the external display.
+5. Leave the fixture on screen for a minute. Press `R` and confirm both preview and TV rotate together. Press `B` or `Esc` and leave the black screen up for another minute. Record any flashes and whether the whole TV output or just the artwork was affected.
+6. With an image showing, disconnect and reconnect the TV. Repeat while the audience is blank. The window should return to the TV after the display settles and preserve the previous presentation state. Click **TV window** with the TV already connected and confirm this does not restart fullscreen.
+7. Try launching without the TV, then connecting it. If macOS offers a second refresh rate for the TV, change it once while an image is showing and check that the output settles without repeated fullscreen transitions.
+
+### Capture HDMI strobing
+
+Run the app from the project folder with display tracing enabled:
+
+```bash
+npm start -- --trace-displays 2>&1 | tee /tmp/gm-gallery-display.log
+```
+
+The trace stays local and records timestamps, display changes, window moves, and fullscreen requests and completions. It includes neither library contents nor filenames. Note the approximate time of each flash and whether it happened while idle, while changing the selected artwork, or during a reconnect. Repeated fullscreen requests at that time point to the app's window handling. If the macOS desktop also flashes on the TV with GM Gallery quit, reproduce that separately.
+
+If the issue happens only when selecting artwork, try the small test fixture and then the affected image with its background set first to **Original** and then to **Transparent (remove white)**. This helps isolate image processing from display placement.
 
 ## Representative game-book check
 
